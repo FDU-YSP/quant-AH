@@ -413,7 +413,7 @@ class PostMarketReviewEngine:
 
         audit_lines = []
         for idx, a in enumerate(rep.audits, start=1):
-            badge = "🟢[买]" if a.action in (SignalAction.BUY, SignalAction.STRONG_BUY) else "🔴[卖/排雷]"
+            badge = "🔴[买]" if a.action in (SignalAction.BUY, SignalAction.STRONG_BUY) else "🟢[卖/排雷]"
             audit_lines.append(
                 f"{idx}. {badge} {a.symbol} {a.name} ({a.signal_time} @ {a.signal_price:.2f} -> 收盘 {a.close_price:.2f})\n"
                 f"   • 日内MFE/MAE: {a.mfe_pct:+.2f}% / {a.mae_pct:+.2f}% | 结论: {a.verdict}"

@@ -54,3 +54,25 @@ markets:
       ccass_settlement_fee: 0.00002    # 结算费
       dividend_tax_connect: 0.20       # 港股通个人H股红利税 20%
       estimated_slippage_ticks: 1.0    # 默认双边各1个Tick点差损耗
+
+  US_STOCK:
+    currency: "USD"
+    settlement: "T+1_CASH_OR_INTRADAY_T0"
+    board_lot: 1                       # 美股1股起买，支持零股，无整手100股限制
+    tick_size: 0.01                    # Reg NMS >= $1.00 最小变动价位 $0.01 (<$1为$0.0001)
+    sub_dollar_tick_size: 0.0001
+    sessions_et:
+      pre_market: ["04:00", "09:30"]
+      regular: ["09:30", "16:00"]
+      after_hours: ["16:00", "20:00"]
+    close_time_et: "16:00"
+    price_limits:
+      NONE: null                       # 无个股单日涨跌停板，适用 LULD 波动暂停与标普 7%/13%/20% 三级熔断
+    fees:
+      commission_rate: 0.00012         # 机构/低佣通道折算约 1.2 bps
+      stamp_duty_buy: 0.0              # 美股免征印花税
+      stamp_duty_sell: 0.0             # 美股免征印花税
+      sec_regulatory_fee_sell: 0.0000278  # SEC 仅卖出端规费
+      finra_taf_per_share_sell: 0.000166  # FINRA 卖出活动费
+      estimated_slippage_ticks: 1.0
+

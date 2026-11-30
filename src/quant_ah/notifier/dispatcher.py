@@ -37,7 +37,7 @@ class SignalNotifier:
             f"盘后复盘计划: {schedule.final_review_trigger_time or '今日休市跳过'}"
         )
         news_lines = [
-            f"• [{'🚨排雷' if ev.is_veto_risk else ('🟢利好' if ev.sentiment_score >= 0.25 else '⚪中性')} | {ev.source}] {ev.title}"
+            f"• [{'🚨排雷' if ev.is_veto_risk else ('🔴利好' if ev.sentiment_score >= 0.25 else '⚪中性')} | {ev.source}] {ev.title}"
             for ev in overnight_news[:4]
         ]
         news_block = "\n".join(news_lines) if news_lines else "• 隔夜暂无重大法定公告异动"
@@ -72,7 +72,7 @@ class SignalNotifier:
             SignalAction.STOP_LOSS,
             SignalAction.RISK_EXIT,
         )
-        icon = "🔴" if is_exit else "🟢"
+        icon = "🟢" if is_exit else "🔴"
         ccy = "CNY" if sig.market == MarketType.A_SHARE else "HKD"
         mkt_label = "沪深 A股 (T+1)" if sig.market == MarketType.A_SHARE else f"港股 H股 (T+0 | 每手 {sig.lot_size} 股)"
         pair_str = f" [关联代码: {sig.paired_symbol}]" if sig.paired_symbol else ""

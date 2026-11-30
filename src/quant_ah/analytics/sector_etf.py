@@ -496,13 +496,13 @@ class FullMarketSectorAndETFScanner:
             or (snap.rsi_14 > 82.0 and pct_chg < -0.5)
             or (snap.latest_price < snap.ema_20 < snap.ema_60 and (pct_chg <= -0.4 or snap.ret_5d_pct <= -2.5))
         ):
-            return "SELL", "🔻 建议逢高卖出/减仓"
+            return "SELL", "🟢 建议逢高卖出/减仓"
         if is_limit_up:
             return "WATCH", "👀 涨停关注·等回踩低吸"
         if comp_score >= strong_buy_th:
             return "STRONG_BUY", "🔥 强烈推荐买入"
         if comp_score >= buy_th:
-            return "BUY", "🟢 推荐逢低买入"
+            return "BUY", "🔴 推荐逢低买入"
         if comp_score >= th.watch:
             return "WATCH", "👀 重点关注跟踪"
         return "NEUTRAL", "⚖️ 中性持有观望"

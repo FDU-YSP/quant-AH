@@ -17,10 +17,17 @@ from quant_ah.data.universe import SecurityMaster
 from quant_ah.notifier.dispatcher import SignalNotifier
 from quant_ah.review.engine import PostMarketReviewEngine
 from quant_ah.strategy.synthesizer import SignalSynthesizer
+from quant_ah.us_market import (
+    USMarketDataProvider,
+    USMarketRuleEngine,
+    USMarketScanResult,
+    USQuantEngine,
+    USSecurityMaster,
+)
 
 
 class QuantWorkflowOrchestrator:
-    """Top-level coordinator for intraday signal scanning, Close+30m auto-review, and live scheduling."""
+    """Top-level coordinator for intraday signal scanning, Close+30m auto-review, US Equity module, and live scheduling."""
 
     def __init__(
         self,
@@ -44,6 +51,12 @@ class QuantWorkflowOrchestrator:
         )
         self.market_scanner = FullMarketSectorAndETFScanner(
             self.settings, self.universe, self.rules
+        )
+        self.us_universe = USSecurityMaster()
+        self.us_rules = USMarketRuleEngine(self.settings)
+        self.us_provider = USMarketDataProvider(self.us_universe, prefer_live=prefer_live_data)
+        self.us_engine = USQuantEngine(
+            self.settings, self.us_universe, self.us_rules, self.us_provider
         )
         self.review_engine = PostMarketReviewEngine(
             self.settings,
@@ -88,6 +101,14 @@ class QuantWorkflowOrchestrator:
             rt_quotes=quotes,
             regime_mult=regime_mult,
         )
+
+    def run_us_market_analysis(
+        self,
+        as_of: datetime | None = None,
+        force_refresh: bool = False,
+    ) -> USMarketScanResult:
+        """Runs the dedicated US Equity (NASDAQ/NYSE + US ETF + China ADR parity) quantitative module."""
+        return self.us_engine.run_analysis(as_of=as_of, force_refresh=force_refresh)
 
     def run_pre_market_brief(
         self, target_date: date | None = None, notify: bool = True

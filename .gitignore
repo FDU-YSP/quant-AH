@@ -1,0 +1,18 @@
+# Python & Build
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+
+# Local Data & Secrets
+data/parquet/*
+data/*.db
+data/*.duckdb*
+configs/secrets.yaml
+!data/.gitkeep

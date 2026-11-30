@@ -196,6 +196,9 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
             "stock_count": len([s for s in orch.universe.stocks() if not s.is_st and s.symbol != "08999.HK"]),
             "etf_count": len(orch.universe.etfs()),
             "sector_count": len(scan_res.sectors),
+            "us_stock_count": len(orch.us_universe.stocks()),
+            "us_etf_count": len(orch.us_universe.etfs()),
+            "us_sector_count": len(orch.us_universe.sectors_map()),
             "market_summary_text": scan_res.market_summary_text,
             "sectors": [s.model_dump(mode="json") for s in scan_res.sectors],
             "focus_sectors": [s.model_dump(mode="json") for s in scan_res.focus_sectors],
@@ -254,6 +257,16 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
             "buy_count": rep.buy_signals_count if rep else 0,
             "sell_count": rep.sell_signals_count if rep else 0,
         }
+
+    @app.get("/api/us-market")
+    def get_us_market() -> dict:
+        us_res = orch.run_us_market_analysis(force_refresh=False)
+        return us_res.model_dump(mode="json")
+
+    @app.post("/api/us-scan")
+    def trigger_us_scan() -> dict:
+        us_res = orch.run_us_market_analysis(force_refresh=True)
+        return us_res.model_dump(mode="json")
 
     @app.get("/api/signals")
     def list_signals() -> list[dict]:

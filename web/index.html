@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quant-AH | A股+港股H股+场内ETF量化分析与自动复盘系统</title>
-  <link rel="stylesheet" href="styles.css?v=3.0" />
+  <title>Quant-AH | A股 + 港股H股 + 美股独立量化分析与自动复盘系统</title>
+  <link rel="stylesheet" href="styles.css?v=5.0" />
 </head>
 <body>
   <div class="grid-backdrop"></div>
@@ -13,20 +13,23 @@
     <!-- Top Bar -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-logo">AH</div>
+        <div class="brand-logo">AH+</div>
         <div>
-          <div class="brand-title">Quant-AH 量化决策与盘后复盘系统</div>
-          <div class="brand-sub">Non-Custodial Signal Engine · A-Share &amp; HKEX H-Share</div>
+          <div class="brand-title">Quant-AH 跨市场量化决策与盘后复盘系统</div>
+          <div class="brand-sub">Non-Custodial Signal Engine · A-Share · HKEX H-Share · US NASDAQ/NYSE</div>
         </div>
       </div>
 
-      <!-- Primary Two-View Switcher -->
+      <!-- Primary Three-View Switcher (System Intro / A+H Workspace / Independent US Stock Module) -->
       <div class="view-switcher" role="tablist" aria-label="界面切换">
         <button type="button" class="view-tab active" data-switch-view="overview" role="tab" aria-selected="true">
           🏛️ 系统架构与介绍
         </button>
         <button type="button" class="view-tab" data-switch-view="trading" role="tab" aria-selected="false">
-          📈 策略与实时交易信号
+          📈 A+H 策略与信号台
+        </button>
+        <button type="button" class="view-tab us-tab" data-switch-view="us-trading" role="tab" aria-selected="false">
+          🇺🇸 美股独立量化模块
         </button>
       </div>
 
@@ -43,7 +46,8 @@
         <a href="#overview-hero" data-target-view="overview">核心定位与指标</a>
         <a href="#arch" data-target-view="overview">六层动态架构图</a>
         <a href="#calendar" data-target-view="overview">A/H日历与收盘+30m机制</a>
-        <button type="button" class="subnav-jump" data-switch-view="trading">前往「策略与实时交易信号」→</button>
+        <button type="button" class="subnav-jump" data-switch-view="trading">前往「A+H 信号台」→</button>
+        <button type="button" class="subnav-jump us-jump" data-switch-view="us-trading">🇺🇸 前往「美股独立模块」→</button>
       </div>
 
       <!-- Hero -->
@@ -51,19 +55,21 @@
         <div>
           <div class="pill-row">
             <span class="pill emerald">零交易权限 · 安全物理隔离</span>
-            <span class="pill">Conda: d2l (Python 3.14 + PyTorch 2.15)</span>
+            <span class="pill">A+H 双市场 + 🇺🇸 美股独立引擎</span>
             <span class="pill amber">Close + 30min 每日自动复盘验证</span>
           </div>
-          <h1>走势量价 × 实时公告消息<br/>面向 A 股与港股 H 股的闭环信号系统</h1>
+          <h1>走势量价 × 实时公告消息<br/>覆盖 A股 · 港股H股 · 美股独立模块的量化系统</h1>
           <p>
-            不直接触碰券商交易账户，专注在多周期技术突破、南向聪明钱、AH 同股同权折溢价与巨潮/披露易突发公告中捕捉高胜率买卖点；内置<strong>虚拟持仓账本（A股 T+1 锁 + ATR 移动止损）</strong>与<strong>收盘后 30 分钟自动复盘审计系统</strong>，实现“发信号 → 跟踪 → 盘后验真”完整闭环。
+            不直接触碰券商交易账户，既支持沪深 A 股与港股 H 股的量价突破、南向资金、AH 折溢价与收盘后 30 分钟自动复盘闭环，又内置<strong>完全独立计算与展示的「🇺🇸 美股量化模块」</strong>（覆盖 NASDAQ/NYSE 38 只核心美股、6 只美股 ETF、美东夏/冬令时盘前盘中盘后识别、Reg NMS 美分精度与中概股 ADR↔港股实时比价）。
           </p>
           <div class="action-row">
             <button type="button" id="btnGoTrading" class="btn primary" data-switch-view="trading">
-              📈 进入策略与实时交易信号台 →
+              📈 进入 A+H 策略信号台 →
+            </button>
+            <button type="button" id="btnGoUsTrading" class="btn us-primary" data-switch-view="us-trading">
+              🇺🇸 进入美股独立量化模块 →
             </button>
             <a href="#arch" class="btn" data-target-view="overview">🧬 浏览六层动态架构图</a>
-            <a href="#calendar" class="btn" data-target-view="overview">⏱️ 查看收盘+30m调度机制</a>
           </div>
         </div>
 
@@ -317,7 +323,7 @@
           <button type="button" id="btnRunScan" class="btn primary">⚡ 立即全市场扫描</button>
           <button type="button" id="btnMorningBrief" class="btn">🌅 08:45盘前早报</button>
           <button type="button" id="btnRunReview" class="btn">📊 收盘+30m复盘验证</button>
-          <button type="button" class="subnav-jump" data-switch-view="overview">← 系统介绍</button>
+          <button type="button" class="subnav-jump us-jump" data-switch-view="us-trading">🇺🇸 切换美股模块 →</button>
         </div>
       </section>
 
@@ -397,10 +403,11 @@
                   <th>代码 / 名称</th>
                   <th>市场 / 板块 / AH溢价</th>
                   <th>最新现价 &amp; 涨跌</th>
-                  <th>决策评级 &amp; 综合分</th>
-                  <th>🟢 建议买入价格 (建仓区间)</th>
-                  <th>🔴 目标卖出止盈价 / 🛡️ 止损价</th>
+                  <th>决策评级</th>
+                  <th>🔴 建议买入价格 (建仓区间)</th>
+                  <th>🎯 目标止盈价 / 🟢 止损价</th>
                   <th>盈亏比</th>
+                  <th>综合分</th>
                   <th>核心量化与基本面催化逻辑</th>
                 </tr>
               </thead>
@@ -433,10 +440,11 @@
                   <th>ETF 代码 / 名称</th>
                   <th>ETF 分类 &amp; 交易制度</th>
                   <th>最新现价 (0.001精度)</th>
+                  <th>决策评级</th>
+                  <th>🔴 建议买入价 (分批区间)</th>
+                  <th>🎯 目标止盈价 / 🟢 止损价</th>
                   <th>近20日超额 Alpha</th>
-                  <th>评级 &amp; 评分</th>
-                  <th>🟢 建议买入价 (分批区间)</th>
-                  <th>🔴 目标卖出止盈价 / 🛡️ 止损价</th>
+                  <th>综合分</th>
                   <th>联动板块与配置逻辑</th>
                 </tr>
               </thead>
@@ -577,11 +585,11 @@
             <div class="gauge-wrap">
               <svg width="165" height="165" viewBox="0 0 165 165">
                 <circle cx="82.5" cy="82.5" r="66" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
-                <circle id="gaugeArc" cx="82.5" cy="82.5" r="66" fill="none" stroke="#10b981" stroke-width="12"
+                <circle id="gaugeArc" cx="82.5" cy="82.5" r="66" fill="none" stroke="#f43f5e" stroke-width="12"
                   stroke-linecap="round" stroke-dasharray="414.69" stroke-dashoffset="60"
                   transform="rotate(-90 82.5 82.5)" style="transition:all 0.25s ease" />
                 <text id="gaugeScore" x="82.5" y="79" text-anchor="middle" fill="#f8fafc" font-size="30" font-weight="800" font-family="monospace">86.9</text>
-                <text id="gaugeAction" x="82.5" y="103" text-anchor="middle" fill="#10b981" font-size="12" font-weight="bold">STRONG_BUY</text>
+                <text id="gaugeAction" x="82.5" y="103" text-anchor="middle" fill="#ff6b7a" font-size="12" font-weight="bold">STRONG_BUY</text>
               </svg>
               <div style="font-size:0.75rem;color:var(--text-muted)">综合置信度评分 (0~100)</div>
             </div>
@@ -592,8 +600,224 @@
       </section>
       </div>
     </main>
+
+    <!-- ==================== VIEW 3: INDEPENDENT US EQUITY QUANT MODULE ==================== -->
+    <main id="view-us-trading" class="view-panel">
+      <!-- US Command Header -->
+      <section class="trading-command-bar us-command-bar">
+        <div class="trading-cmd-left">
+          <div class="trading-cmd-title">🇺🇸 美股独立量化模块 · NASDAQ / NYSE / 美股ETF / 中概ADR 决策工作台</div>
+          <div class="trading-kpi-strip">
+            <span class="mini-kpi">交易时段：<strong id="usKpiSession">美股实时监控中</strong></span>
+            <span class="mini-kpi">覆盖标的：<strong id="usKpiCoverage">8大赛道 · 38只美股 · 6只ETF</strong></span>
+            <span class="mini-kpi">美元汇率：<strong id="usKpiFx">USD/CNY 7.18 · USD/HKD 7.80</strong></span>
+            <span class="mini-kpi">大盘环境：<strong id="usKpiRegime">美股震荡均衡 (1.00x)</strong></span>
+            <span class="mini-kpi">美股制度：<strong id="usKpiRule">T+0 · 无涨跌停 · 1股起买 · 0印花税</strong></span>
+          </div>
+        </div>
+        <div class="action-row">
+          <button type="button" id="btnRunUsScan" class="btn us-primary">⚡ 立即扫描美股全市场</button>
+          <button type="button" class="subnav-jump" data-switch-view="trading">📈 切换 A+H 信号台</button>
+          <button type="button" class="subnav-jump" data-switch-view="overview">← 系统介绍</button>
+        </div>
+      </section>
+
+      <!-- Live US Major Indices Strip (S&P 500, NASDAQ, NDX 100, Dow Jones) -->
+      <div class="us-index-grid" id="usIndexGrid">
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>标普 500 (S&amp;P 500)</span><span class="us-idx-code">SPX</span></div>
+          <div class="us-idx-val" id="usIdxSpxVal">--</div>
+          <div class="us-idx-chg" id="usIdxSpxChg">同步中...</div>
+        </div>
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>纳斯达克综合 (NASDAQ)</span><span class="us-idx-code">IXIC</span></div>
+          <div class="us-idx-val" id="usIdxIxicVal">--</div>
+          <div class="us-idx-chg" id="usIdxIxicChg">同步中...</div>
+        </div>
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>纳斯达克 100 (NDX)</span><span class="us-idx-code">NDX</span></div>
+          <div class="us-idx-val" id="usIdxNdxVal">--</div>
+          <div class="us-idx-chg" id="usIdxNdxChg">同步中...</div>
+        </div>
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>道琼斯工业 (Dow Jones)</span><span class="us-idx-code">DJI</span></div>
+          <div class="us-idx-val" id="usIdxDjiVal">--</div>
+          <div class="us-idx-chg" id="usIdxDjiChg">同步中...</div>
+        </div>
+      </div>
+
+      <!-- US Executive Real-Time Market Scan Banner -->
+      <div class="exec-banner us-exec-banner" id="usExecSummaryBanner">
+        <div class="exec-summary-line" id="usMarketSummaryText">正在通过美股独立量化引擎同步 NASDAQ &amp; NYSE 8 大赛道、38 只核心美股、6 只美股 ETF 与 5 组中概股 ADR↔港股实时比价...</div>
+        <div class="exec-pills-row">
+          <div class="exec-pill-group">
+            <span class="exec-pill-label">🔥 当前领涨美股主线：</span>
+            <div id="usFocusSectorPills" class="pill-list"></div>
+          </div>
+          <div class="exec-pill-group">
+            <span class="exec-pill-label">⚠️ 当前弱势规避赛道：</span>
+            <div id="usAvoidSectorPills" class="pill-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-Module Sub-Workspace Tabs inside Independent US Module -->
+      <div class="trading-subtabs us-subtabs" role="tablist" aria-label="美股策略子模块切换">
+        <button type="button" class="us-subtab-btn active" data-us-subtab="us-stocks">
+          🎯 美股个股强烈买入 / 卖出决策 <span class="subtab-count" id="cntUsStocks">38</span>
+        </button>
+        <button type="button" class="us-subtab-btn" data-us-subtab="us-sectors">
+          🧭 美股 8 大赛道景气热度 <span class="subtab-count" id="cntUsSectors">8</span>
+        </button>
+        <button type="button" class="us-subtab-btn" data-us-subtab="us-etfs">
+          📊 美股核心 ETF 分析与推荐 <span class="subtab-count" id="cntUsEtfs">6</span>
+        </button>
+        <button type="button" class="us-subtab-btn" data-us-subtab="us-adr">
+          🌏 中概 ADR↔港股套利比价 &amp; 净值曲线 <span class="subtab-count" id="cntUsAdr">5对</span>
+        </button>
+      </div>
+
+      <!-- US SUB-PANEL 1: US STOCKS BUY/SELL RECOMMENDATIONS (Default Active so user sees US stocks immediately!) -->
+      <div id="us-subpanel-us-stocks" class="us-subpanel active-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">🎯 美股 (NASDAQ / NYSE) 个股买卖决策清单（独立美元计价模型 · $0.01 美分精度）</div>
+              <div class="section-sub" id="usDataSourceSub">基于多周期趋势 (EMA20/60)、相对标普500 20日 RS 超额 Alpha、美元成交额量比与 14日 ATR 测算美元建仓价、止盈价与止损价（扣除 SEC/FINRA 规费与盘口点差）</div>
+            </div>
+            <div class="filter-bar">
+              <div class="scenario-tabs" id="usStockTierTabs">
+                <button type="button" class="tab-btn active" data-us-tier="ALL">🌐 全部 38 只美股</button>
+                <button type="button" class="tab-btn" data-us-tier="ACTIONABLE_BUY">🔥 强烈买入 &amp; 推荐买入</button>
+                <button type="button" class="tab-btn" data-us-tier="STRONG_BUY">仅看强烈推荐买入</button>
+                <button type="button" class="tab-btn" data-us-tier="WATCH">👀 重点关注美股</button>
+                <button type="button" class="tab-btn" data-us-tier="ACTIONABLE_SELL">🚨 建议卖出 / 规避</button>
+              </div>
+              <select id="usExchangeFilterSelect" class="sector-select" aria-label="按美股交易所筛选">
+                <option value="ALL">全部交易所 (NASDAQ + NYSE)</option>
+                <option value="NASDAQ">NASDAQ (纳斯达克)</option>
+                <option value="NYSE">NYSE (纽交所)</option>
+              </select>
+              <select id="usSectorFilterSelect" class="sector-select" aria-label="按美股赛道筛选">
+                <option value="ALL">全部 8 大美股核心赛道</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>美股代码 / 名称</th>
+                  <th>交易所 / 赛道 / 市值</th>
+                  <th>最新美元现价 &amp; 涨跌</th>
+                  <th>独立量化评级</th>
+                  <th>🔴 建议买入价 ($USD 区间)</th>
+                  <th>🎯 目标止盈价 / 🟢 止损价</th>
+                  <th>RS超额 / 盈亏比</th>
+                  <th>综合分</th>
+                  <th>美股独立因子拆解与催化逻辑</th>
+                </tr>
+              </thead>
+              <tbody id="usQuotesTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- US SUB-PANEL 2: 8 US SECTORS HEAT & ROTATION -->
+      <div id="us-subpanel-us-sectors" class="us-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">🧭 美股八大核心赛道实时扫描与美元资金主线研判</div>
+              <div class="section-sub">独立聚合华尔街 AI 半导体、科技七巨头、智能电车、金融加密、GLP-1 创新药、消费流媒体、能源工业与中概互联热度（点击卡片直达对应赛道美股）</div>
+            </div>
+          </div>
+          <div class="sector-grid" id="usSectorGrid"></div>
+        </section>
+      </div>
+
+      <!-- US SUB-PANEL 3: US CORE ETFS (SPY / QQQ / SOXX / XLK / XLF / KWEB) -->
+      <div id="us-subpanel-us-etfs" class="us-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">📊 美股核心宽基与行业 ETF 独立量化配置专区（T+0 · 1股起买 · 极低点差）</div>
+              <div class="section-sub">覆盖标普500 (SPY)、纳指100 (QQQ)、费城半导体 (SOXX)、科技 (XLK)、金融 (XLF) 与中概互联 (KWEB)</div>
+            </div>
+            <div class="scenario-tabs" id="usEtfFilterTabs">
+              <button type="button" class="tab-btn active" data-us-etf-filter="ALL">全部 6 只核心美股 ETF</button>
+              <button type="button" class="tab-btn" data-us-etf-filter="BUY">🔥 强烈买入 &amp; 推荐买入 ETF</button>
+              <button type="button" class="tab-btn" data-us-etf-filter="SELL">🔻 建议减仓 / 规避 ETF</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>美股 ETF 代码 / 名称</th>
+                  <th>交易所 &amp; 交易制度</th>
+                  <th>最新美元现价 ($0.01精度)</th>
+                  <th>配置评级</th>
+                  <th>🔴 建议买入价 ($USD 区间)</th>
+                  <th>🎯 目标止盈价 / 🟢 止损价</th>
+                  <th>20日相对 SPY 超额</th>
+                  <th>综合分</th>
+                  <th>挂钩赛道与量化配置逻辑</th>
+                </tr>
+              </thead>
+              <tbody id="usEtfTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- US SUB-PANEL 4: CHINA ADR <-> HKEX PARITY & US RELATIVE EQUITY CURVES -->
+      <div id="us-subpanel-us-adr" class="us-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">📈 美股独立量化策略净值曲线 &amp; 中概 ADR ↔ 港股实时跨市场折溢价套利监测</div>
+              <div class="section-sub">左侧对比美股优选多头组合相对 QQQ / SPY 的 20 日超额收益；右侧按实时 USD/HKD 汇率与 ADR 换股比测算双地上市价差</div>
+            </div>
+          </div>
+
+          <div class="dual-charts">
+            <div class="chart-card">
+              <h3>美股独立量化优选组合 vs 纳指100 (QQQ) / 标普500 (SPY) 近 20 日净值</h3>
+              <p>扣除美股盘口点差与卖出侧 SEC/FINRA 规费后的美元计价滚动相对表现</p>
+              <canvas id="canvasUsEquity"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3>中概双地上市 ADR 相对港股实时折溢价率分布 (%)</h3>
+              <p>正值代表美股 ADR 相对港股溢价，负值代表美股 ADR 相对港股折价（含换股比例折算）</p>
+              <canvas id="canvasUsAdr"></canvas>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-top:18px">
+            <table>
+              <thead>
+                <tr>
+                  <th>美股 ADR / 港股代码</th>
+                  <th>换股比例</th>
+                  <th>美股 ADR 现价 ($USD)</th>
+                  <th>折算港股理论价 ($HKD)</th>
+                  <th>港交所实际现价 ($HKD)</th>
+                  <th>ADR 相对港股折溢价</th>
+                  <th>跨市场比价与择市建议</th>
+                </tr>
+              </thead>
+              <tbody id="usAdrTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
   </div>
 
-  <script src="app.js?v=3.0"></script>
+  <script src="app.js?v=5.0"></script>
 </body>
 </html>

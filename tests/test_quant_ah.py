@@ -280,5 +280,86 @@ def test_full_sector_rotation_stock_pricing_and_etf_analysis(tmp_path: Path) -> 
     assert any(r.tier in ("STRONG_BUY", "BUY") for r in scan.etf_recommendations)
 
 
+def test_dedicated_us_market_module_and_api(tmp_path: Path) -> None:
+    settings = load_settings()
+    orch = QuantWorkflowOrchestrator(
+        settings=settings,
+        prefer_live_data=False,
+        db_path=tmp_path / "us_state.db",
+        parquet_dir=tmp_path / "us_parquet",
+        reports_dir=tmp_path / "us_reports",
+    )
+
+    # 1. Independent US Universe & Microstructure Rules
+    assert len(orch.us_universe.stocks()) == 38
+    assert len(orch.us_universe.etfs()) == 6
+    assert len(orch.us_universe.sectors_map()) == 8
+    assert len(orch.us_universe.adr_hk_pairs()) == 5
+
+    assert orch.us_rules.get_tick_size(150.49) == 0.01
+    assert orch.us_rules.get_tick_size(0.65) == 0.0001
+    assert orch.us_rules.round_price(150.494) == 150.49
+    assert 1.5 <= orch.us_rules.estimate_round_trip_cost_bps(150.0) <= 15.0
+    assert orch.us_rules.estimate_one_way_cost_pct(150.0, is_sell=True) > orch.us_rules.estimate_one_way_cost_pct(
+        150.0, is_sell=False
+    )
+
+    # Verify EDT (Summer) vs EST (Winter) session status from Beijing time
+    edt_reg, _, edt_mode = orch.us_rules.get_session_status(datetime(2026, 7, 15, 22, 0, 0))
+    assert edt_reg == "REGULAR"
+    assert "EDT" in edt_mode
+
+    est_pre, _, est_mode = orch.us_rules.get_session_status(datetime(2026, 11, 27, 22, 0, 0))
+    assert est_pre == "PRE_MARKET"
+    assert "EST" in est_mode
+
+    est_reg, _, _ = orch.us_rules.get_session_status(datetime(2026, 11, 27, 23, 0, 0))
+    assert est_reg == "REGULAR"
+
+    # 2. Independent US Quant Engine Calculation
+    us_res = orch.run_us_market_analysis(as_of=datetime(2026, 11, 27, 23, 15, 0), force_refresh=True)
+    assert us_res.overview.stock_count == 38
+    assert us_res.overview.etf_count == 6
+    assert us_res.overview.sector_count == 8
+    assert len(us_res.sectors) == 8
+    assert len(us_res.stock_recommendations) == 38
+    assert len(us_res.etf_recommendations) == 6
+    assert len(us_res.adr_parities) == 5
+    assert len(us_res.relative_curves["strategy_nav"]) == 20
+
+    for rec in us_res.stock_recommendations + us_res.etf_recommendations:
+        assert rec.currency == "USD"
+        assert rec.ideal_buy_price > 0
+        assert rec.buy_zone_low <= rec.buy_zone_high
+        assert rec.sell_target_price > 0
+        assert rec.stop_loss_price > 0
+
+    # 3. FastAPI US Endpoints & Frontend Module Presence
+    client = TestClient(create_app(orch))
+    r_html = client.get("/")
+    assert r_html.status_code == 200
+    assert "view-us-trading" in r_html.text
+    assert "美股独立量化模块" in r_html.text
+
+    r_dash = client.get("/api/dashboard")
+    assert r_dash.status_code == 200
+    assert r_dash.json()["us_stock_count"] == 38
+    assert r_dash.json()["us_etf_count"] == 6
+    assert r_dash.json()["us_sector_count"] == 8
+
+    r_us = client.get("/api/us-market")
+    assert r_us.status_code == 200
+    us_json = r_us.json()
+    assert len(us_json["stock_recommendations"]) == 38
+    assert len(us_json["etf_recommendations"]) == 6
+    assert len(us_json["sectors"]) == 8
+    assert len(us_json["adr_parities"]) == 5
+
+    r_us_scan = client.post("/api/us-scan")
+    assert r_us_scan.status_code == 200
+    assert r_us_scan.json()["overview"]["stock_count"] == 38
+
+
+
 
 

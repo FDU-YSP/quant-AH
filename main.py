@@ -44,6 +44,9 @@ def main() -> None:
     p_bt.add_argument("--days", type=int, default=5, help="默认信号持仓观察周期(交易日)")
     p_bt.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接真实A+H实时行情)")
 
+    p_us = sub.add_parser("us-scan", help="运行独立美股 (NASDAQ/NYSE + 美股ETF + 中概ADR) 量化扫描模块")
+    p_us.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接真实美股实时行情)")
+
     p_srv = sub.add_parser("serve", help="启动本地交互式架构展示与实时信号 Web 控制台")
     p_srv.add_argument("--host", type=str, default=None)
     p_srv.add_argument("--port", type=int, default=None)
@@ -93,6 +96,29 @@ def main() -> None:
         print(f"• 策略累计净收益：{summary.total_return_pct:+.2f}% (同期等权基准: {summary.benchmark_return_pct:+.2f}%)")
         print(f"• 超额收益 Alpha：{summary.excess_alpha_pct:+.2f}%")
         print(f"• 最大回撤幅度  ：{summary.max_drawdown_pct:.2f}% | 夏普比率: {summary.sharpe_ratio:.2f}")
+        return
+
+    if args.command == "us-scan":
+        orch = QuantWorkflowOrchestrator(settings=settings, prefer_live_data=not args.offline)
+        us_res = orch.run_us_market_analysis(force_refresh=True)
+        ov = us_res.overview
+        print("🇺🇸 【Quant-AH · 美股独立量化模块实时扫描报告】")
+        print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        print(f"• 时段与环境：{ov.session_status_cn} | {ov.dst_mode_cn} | {ov.regime_label}")
+        print(
+            f"• 美股三大指：标普500 {ov.sp500.last:.2f} ({ov.sp500.pct_chg:+.2f}%) | "
+            f"纳指 {ov.nasdaq.last:.2f} ({ov.nasdaq.pct_chg:+.2f}%) | "
+            f"道指 {ov.dow.last:.2f} ({ov.dow.pct_chg:+.2f}%)"
+        )
+        print(f"• 跨境汇率  ：USD/CNY = {ov.usd_cny:.4f} | USD/HKD = {ov.usd_hkd:.4f}")
+        print(f"• 市场综述  ：{us_res.market_summary_text}")
+        print("\n🔥 前 6 只美股核心买入推荐：")
+        for r in us_res.stock_recommendations[:6]:
+            print(
+                f"  - {r.symbol:<6} {r.name:<8} [{r.exchange}] 现价 ${r.current_price:.2f} ({r.pct_chg:+.2f}%) | "
+                f"{r.tier_cn} ({r.composite_score:.1f}分) | 建议买入 ${r.ideal_buy_price:.2f} | "
+                f"止盈 ${r.sell_target_price:.2f} / 止损 ${r.stop_loss_price:.2f}"
+            )
         return
 
     if args.command == "serve":
