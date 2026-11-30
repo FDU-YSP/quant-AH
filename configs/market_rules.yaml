@@ -1,0 +1,56 @@
+markets:
+  A_SHARE:
+    currency: "CNY"
+    settlement: "T+1"
+    board_lot: 100
+    tick_size: 0.01
+    sessions:
+      call_auction: ["09:15", "09:25"]
+      morning: ["09:30", "11:30"]
+      afternoon: ["13:00", "15:00"]
+    close_time: "15:00"
+    price_limits:
+      MAIN: 0.10
+      STAR_CHINEXT: 0.20
+      ST: 0.05
+    fees:
+      commission_rate: 0.00015         # 万1.5 佣金
+      min_commission_cny: 5.0
+      stamp_duty_buy: 0.0
+      stamp_duty_sell: 0.0005          # 卖出印花税 0.05%
+      transfer_fee: 0.00001            # 过户费 0.001%
+      estimated_slippage_bps: 4.0
+
+  H_SHARE:
+    currency: "HKD"
+    channel: "SOUTHBOUND_CONNECT"
+    settlement: "T+0"
+    sessions:
+      pre_opening: ["09:00", "09:30"]
+      morning: ["09:30", "12:00"]
+      afternoon: ["13:00", "16:00"]
+      closing_auction: ["16:00", "16:10"]
+    close_time: "16:10"
+    half_day_close_time: "12:10"
+    price_limits:
+      NONE: null                       # 无涨跌停，核心标的适用 VCM 5分钟市调机制
+    # 港交所主板简明价位表 (HKEX Spread Table)
+    spread_table:
+      - { max_price: 0.25, tick: 0.001 }
+      - { max_price: 0.50, tick: 0.005 }
+      - { max_price: 10.00, tick: 0.01 }
+      - { max_price: 20.00, tick: 0.02 }
+      - { max_price: 100.00, tick: 0.05 }
+      - { max_price: 200.00, tick: 0.10 }
+      - { max_price: 500.00, tick: 0.20 }
+      - { max_price: 1000.00, tick: 0.50 }
+      - { max_price: 999999.0, tick: 1.00 }
+    fees:
+      commission_rate: 0.0003          # 万3 佣金
+      stamp_duty_buy: 0.0010           # 买入印花税 0.10%
+      stamp_duty_sell: 0.0010          # 卖出印花税 0.10%
+      exchange_trading_fee: 0.0000565  # 联交所交易费
+      sfc_levy: 0.000027               # 证监会交易征费
+      ccass_settlement_fee: 0.00002    # 结算费
+      dividend_tax_connect: 0.20       # 港股通个人H股红利税 20%
+      estimated_slippage_ticks: 1.0    # 默认双边各1个Tick点差损耗

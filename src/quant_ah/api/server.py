@@ -1,0 +1,273 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time
+import sys
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from quant_ah.analytics.cross_market.ah_spread import AHCrossMarketEngine
+from quant_ah.core.config import WEB_DIR, load_settings
+from quant_ah.core.models import AssetType, MarketType, SignalAction
+from quant_ah.workflows.scheduler import QuantWorkflowOrchestrator
+
+
+def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI:
+    orch = orchestrator or QuantWorkflowOrchestrator(settings=load_settings(), prefer_live_data=True)
+    app = FastAPI(
+        title="Quant-AH Non-Custodial Quantitative Signal & Review API",
+        version="0.1.0",
+    )
+
+    @app.get("/api/status")
+    def get_status() -> dict:
+        plan = orch.calendar.get_review_schedule(date.today())
+        return {
+            "status": "ok",
+            "non_custodial": True,
+            "data_mode": "LIVE_REALTIME" if orch.prefer_live_data else "OFFLINE_SYNTHETIC",
+            "python_version": sys.version.split()[0],
+            "calendar_scenario": plan.scenario,
+            "scheduled_review_time": plan.final_review_trigger_time,
+        }
+
+    @app.get("/api/dashboard")
+    def get_dashboard() -> dict:
+        today = date.today()
+        fx = orch.market_provider.get_hkd_cny_rate()
+        rt_quotes = orch.market_provider.fetch_realtime_quotes() if orch.prefer_live_data else {}
+
+        # Ensure initial review exists for today so dashboard starts populated with fresh market data
+        latest_rev = orch.state_store.get_latest_review()
+        if latest_rev is None or latest_rev.trade_date < today:
+            latest_rev = orch.run_post_market_review(
+                target_date=today, notify=False, force_on_holiday=True
+            )
+
+        bars_df = orch.parquet_store.load_bars(end_date=today)
+        expected_syms = {
+            s.symbol for s in orch.universe.all() if not s.is_st and s.symbol != "08999.HK"
+        }
+        present_syms = set(bars_df["symbol"].unique()) if not bars_df.empty else set()
+        if bars_df.empty or len(expected_syms - present_syms) > 4:
+            bars_df = orch.refresh_market_data(today)
+
+        scan_res = orch.run_full_market_analysis(bars_df=bars_df, rt_quotes=rt_quotes)
+        ah_series: list[float] = []
+        ah_pair_label = "中芯国际 (688981.SH / 00981.HK) 真实 AH 比价指数走势"
+        for a_sym, h_sym in [("688981.SH", "00981.HK"), ("601088.SH", "01088.HK"), ("600036.SH", "03968.HK")]:
+            a_sec = orch.universe.get(a_sym)
+            h_sec = orch.universe.get(h_sym)
+            if a_sec and h_sec and not bars_df.empty:
+                m = AHCrossMarketEngine().compute_pair_metrics(
+                    a_sec,
+                    h_sec,
+                    bars_df[bars_df["symbol"] == a_sym],
+                    bars_df[bars_df["symbol"] == h_sym],
+                    fx,
+                )
+                if m and m.series_tail_20:
+                    ah_series = m.series_tail_20
+                    ah_pair_label = (
+                        f"{a_sec.name} ({a_sym} / {h_sym}) 真实 AH 比价指数走势 "
+                        f"(最新 {m.latest_premium_pct:.1f}% | 近1年分位 {m.percentile_1y:.0f}%)"
+                    )
+                    break
+
+        plan = orch.calendar.get_review_schedule(today)
+        next_trig = (
+            f"{plan.scenario} · 计划 {plan.final_review_trigger_time} 自动复盘"
+            if plan.should_run_review
+            else "今日休市 · 下一交易日 Close+30m 自动执行"
+        )
+
+        audits_ui = []
+        if latest_rev:
+            for a in latest_rev.audits:
+                sec_a = orch.universe.get(a.symbol)
+                is_etf_a = sec_a is not None and sec_a.asset_type == AssetType.ETF
+                is_exit = a.action in (
+                    SignalAction.SELL,
+                    SignalAction.STRONG_SELL,
+                    SignalAction.STOP_LOSS,
+                    SignalAction.RISK_EXIT,
+                )
+                ccy = "CNY" if a.market == MarketType.A_SHARE else "HKD"
+                cls = "sell" if is_exit else ("buy" if a.intraday_net_return_pct >= 0 else "warn")
+                live_q = rt_quotes.get(a.symbol)
+                cur_px = float(live_q["last"]) if live_q else a.close_price
+                fee_bps = 4.0 if is_etf_a else (15.0 if a.market == MarketType.A_SHARE else 28.0)
+                if is_exit:
+                    live_ret = ((a.signal_price - cur_px) / max(a.signal_price, 0.001)) * 100.0
+                else:
+                    live_ret = ((cur_px - a.signal_price) / max(a.signal_price, 0.001)) * 100.0 - fee_bps / 100.0
+                fmt_p = ".3f" if is_etf_a else ".2f"
+                mkt_str = (
+                    f"A股 ETF ({'T+0' if (sec_a and sec_a.t0_tradable) else 'T+1'})"
+                    if is_etf_a
+                    else ("沪深 A股 (T+1)" if a.market == MarketType.A_SHARE else "港股 H股 (T+0)")
+                )
+                audits_ui.append(
+                    {
+                        "time": a.signal_time,
+                        "symbol": f"{a.symbol} {a.name}",
+                        "market": mkt_str,
+                        "action": f"{a.action.value} · {a.source_strategy}",
+                        "actionCls": cls,
+                        "priceStr": f"{a.signal_price:{fmt_p}} → {cur_px:{fmt_p}} {ccy} ({live_ret:+.2f}%)",
+                        "pnlPositive": live_ret >= 0,
+                        "mfeMae": (
+                            f"避险 {a.saved_loss_pct:+.2f}%"
+                            if is_exit
+                            else f"{a.mfe_pct:+.2f}% / {a.mae_pct:+.2f}%"
+                        ),
+                        "verdict": a.verdict,
+                    }
+                )
+
+        watchlist_map = {
+            w.symbol: w for w in (latest_rev.tomorrow_watchlist if latest_rev else [])
+        }
+        quotes_ui = []
+        for sec in orch.universe.all():
+            if sec.is_st or sec.symbol == "08999.HK":
+                continue
+            q = rt_quotes.get(sec.symbol)
+            if q is None and not bars_df.empty:
+                sub = bars_df[bars_df["symbol"] == sec.symbol]
+                if not sub.empty:
+                    last_r = sub.iloc[-1]
+                    lc = float(last_r["close"])
+                    pc = float(last_r["prev_close"])
+                    q = {
+                        "symbol": sec.symbol,
+                        "name": sec.name,
+                        "market": sec.market.value,
+                        "currency": sec.currency,
+                        "paired_symbol": sec.paired_symbol,
+                        "sector": sec.sector,
+                        "last": round(lc, 2),
+                        "prev_close": round(pc, 2),
+                        "open": float(last_r["open"]),
+                        "high": float(last_r["high"]),
+                        "low": float(last_r["low"]),
+                        "pct_chg": round(((lc - pc) / max(pc, 0.01)) * 100.0, 2),
+                        "turnover": float(last_r["turnover"]),
+                        "quote_time": str(last_r["timestamp"])[:10],
+                    }
+            if q:
+                ah_ratio = None
+                if sec.paired_symbol and sec.paired_symbol in rt_quotes:
+                    other = rt_quotes[sec.paired_symbol]
+                    a_px = q["last"] if sec.market == MarketType.A_SHARE else other["last"]
+                    h_px = other["last"] if sec.market == MarketType.A_SHARE else q["last"]
+                    if h_px > 0:
+                        ah_ratio = round((a_px / (h_px * fx)) * 100.0, 1)
+                wl_item = watchlist_map.get(sec.symbol)
+                quotes_ui.append(
+                    {
+                        **q,
+                        "ah_ratio_pct": ah_ratio,
+                        "in_watchlist": wl_item is not None,
+                        "preview_score": wl_item.composite_preview_score if wl_item else None,
+                        "breakout_price": wl_item.breakout_trigger_price if wl_item else None,
+                        "support_price": wl_item.support_price if wl_item else None,
+                        "catalyst_tag": wl_item.catalyst_tag if wl_item else sec.sector,
+                    }
+                )
+
+        compliant_count = sum(
+            1 for s in orch.universe.all() if not s.is_st and s.symbol != "08999.HK"
+        )
+        bt_summary = (
+            orch.backtester.run(bars_df, holding_days=5, hkd_cny_rate=fx)
+            if not bars_df.empty
+            else None
+        )
+        return {
+            "data_mode": (
+                orch.market_provider.last_data_source
+                if orch.prefer_live_data
+                else "OFFLINE_SYNTHETIC"
+            ),
+            "fx_hkd_cny": round(fx, 4),
+            "python_env": f"d2l (Py {sys.version.split()[0]})",
+            "universe_count": compliant_count,
+            "stock_count": len([s for s in orch.universe.stocks() if not s.is_st and s.symbol != "08999.HK"]),
+            "etf_count": len(orch.universe.etfs()),
+            "sector_count": len(scan_res.sectors),
+            "market_summary_text": scan_res.market_summary_text,
+            "sectors": [s.model_dump(mode="json") for s in scan_res.sectors],
+            "focus_sectors": [s.model_dump(mode="json") for s in scan_res.focus_sectors],
+            "avoid_sectors": [s.model_dump(mode="json") for s in scan_res.avoid_sectors],
+            "stock_recommendations": [r.model_dump(mode="json") for r in scan_res.stock_recommendations],
+            "etf_recommendations": [r.model_dump(mode="json") for r in scan_res.etf_recommendations],
+            "next_review_trigger": next_trig,
+            "rolling_win_rate": latest_rev.rolling_20d_win_rate if latest_rev else 0.667,
+            "regime_label": latest_rev.next_regime_label if latest_rev else "结构性偏暖 (1.02x)",
+            "quotes": quotes_ui,
+            "watchlist": [
+                w.model_dump(mode="json") for w in (latest_rev.tomorrow_watchlist if latest_rev else [])
+            ],
+            "signals": [
+                s.model_dump(mode="json") for s in orch.state_store.get_signals_by_date(today)
+            ],
+            "audits": audits_ui,
+            "latest_review_markdown": latest_rev.markdown_text if latest_rev else "",
+            "ah_pair_label": ah_pair_label,
+            "ah_premium_series": ah_series,
+            "equity_series": bt_summary.equity_curve if bt_summary else [],
+            "backtest_total_return_pct": bt_summary.total_return_pct if bt_summary else None,
+            "backtest_benchmark_pct": bt_summary.benchmark_return_pct if bt_summary else None,
+            "shadow_positions": [
+                p.model_dump(mode="json") for p in orch.state_store.get_open_shadow_positions()
+            ],
+        }
+
+    @app.post("/api/morning-brief")
+    def trigger_morning_brief() -> dict:
+        brief = orch.run_pre_market_brief(target_date=date.today(), notify=False)
+        return {"trade_date": date.today().isoformat(), "markdown": brief}
+
+    @app.post("/api/scan")
+    def trigger_scan() -> dict:
+        now = (
+            datetime.now()
+            if orch.prefer_live_data
+            else datetime.combine(date.today(), time(14, 45, 0))
+        )
+        sigs = orch.run_intraday_scan(as_of=now, notify=False, bypass_cooldown=True)
+        orch.run_post_market_review(target_date=date.today(), notify=False, force_on_holiday=True)
+        return {
+            "signals_generated": len(sigs),
+            "signals": [s.model_dump(mode="json") for s in sigs],
+        }
+
+    @app.post("/api/review")
+    def trigger_review() -> dict:
+        rep = orch.run_post_market_review(
+            target_date=date.today(), notify=False, force_on_holiday=True
+        )
+        return {
+            "executed": rep is not None,
+            "trade_date": rep.trade_date.isoformat() if rep else None,
+            "buy_count": rep.buy_signals_count if rep else 0,
+            "sell_count": rep.sell_signals_count if rep else 0,
+        }
+
+    @app.get("/api/signals")
+    def list_signals() -> list[dict]:
+        return [s.model_dump(mode="json") for s in orch.state_store.get_recent_signals(limit=30)]
+
+    @app.get("/api/positions")
+    def list_positions() -> list[dict]:
+        return [p.model_dump(mode="json") for p in orch.state_store.get_open_shadow_positions()]
+
+    @app.get("/")
+    def index_page():
+        return FileResponse(WEB_DIR / "index.html")
+
+    if WEB_DIR.exists():
+        app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+
+    return app

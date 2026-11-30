@@ -1,0 +1,284 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time
+from pathlib import Path
+from fastapi.testclient import TestClient
+
+from quant_ah.analytics.nlp_news.funnel import NewsEventFunnel
+from quant_ah.api.server import create_app
+from quant_ah.core.calendar import TradingCalendar
+from quant_ah.core.config import load_settings
+from quant_ah.core.market_rules import MarketRuleEngine
+from quant_ah.core.models import (
+    AssetType,
+    BoardType,
+    MarketType,
+    NewsEvent,
+    PositionState,
+    SecurityInfo,
+    SignalAction,
+)
+from quant_ah.data.news_provider import NewsAnnouncementProvider
+from quant_ah.data.universe import SecurityMaster
+from quant_ah.workflows.scheduler import QuantWorkflowOrchestrator
+
+
+def test_dual_market_close_plus_30m_calendar_rules() -> None:
+    cal = TradingCalendar(post_market_delay_minutes=30)
+
+    # 1. Normal Friday joint A+H trading day -> Stage1 15:30, Final 16:40
+    joint_sched = cal.get_review_schedule(date(2026, 11, 27))
+    assert joint_sched.should_run_review is True
+    assert joint_sched.scenario == "JOINT_TRADING_DAY"
+    assert joint_sched.stage1_a_snapshot_time == "15:30"
+    assert joint_sched.final_review_trigger_time == "16:40"
+
+    # 2. HK Christmas Day (2026-12-25 Friday): A-share open, HK closed -> Final review at 15:30!
+    a_only_sched = cal.get_review_schedule(date(2026, 12, 25))
+    assert a_only_sched.a_open is True
+    assert a_only_sched.hk_open is False
+    assert a_only_sched.scenario == "A_SHARE_ONLY"
+    assert a_only_sched.final_review_trigger_time == "15:30"
+
+    # 3. Mainland National Day Holiday (2026-10-02 Friday): A-share closed, HK open -> 16:40!
+    hk_only_sched = cal.get_review_schedule(date(2026, 10, 2))
+    assert hk_only_sched.a_open is False
+    assert hk_only_sched.hk_open is True
+    assert hk_only_sched.scenario == "HK_FULL_DAY_ONLY"
+    assert hk_only_sched.final_review_trigger_time == "16:40"
+
+    # 4. HK Christmas Eve half-day check (Dec 24)
+    eve_sched = cal.get_review_schedule(date(2026, 12, 24))
+    assert eve_sched.hk_half_day is True
+    assert eve_sched.scenario == "JOINT_HK_HALF_DAY"
+    assert eve_sched.final_review_trigger_time == "15:30"
+
+    # 5. Weekend closed -> skip review
+    wknd_sched = cal.get_review_schedule(date(2026, 11, 28))
+    assert wknd_sched.should_run_review is False
+    assert wknd_sched.final_review_trigger_time is None
+
+
+def test_market_rules_spread_fees_and_traps() -> None:
+    settings = load_settings()
+    rules = MarketRuleEngine(settings)
+
+    # HKEX spread table tick sizes
+    assert rules.get_tick_size(MarketType.H_SHARE, 8.50) == 0.01
+    assert rules.get_tick_size(MarketType.H_SHARE, 36.35) == 0.05
+    assert rules.get_tick_size(MarketType.H_SHARE, 412.0) == 0.20
+
+    # HK round-trip cost (bidirectional 0.1% stamp duty + spread) > A-share round-trip cost
+    a_cost = rules.estimate_round_trip_cost_pct(MarketType.A_SHARE, 36.0)
+    h_cost = rules.estimate_round_trip_cost_pct(MarketType.H_SHARE, 36.0)
+    assert h_cost > a_cost
+    assert h_cost >= 0.25
+
+    # Penny stock & ST stock hard filter
+    penny = SecurityInfo(symbol="08999.HK", name="仙股示例", market=MarketType.H_SHARE, board=BoardType.HKEX_MAIN)
+    ok_penny, _ = rules.passes_universe_filter(penny, latest_price=0.45, avg_turnover_20d=8e7)
+    assert ok_penny is False
+
+    st_sec = SecurityInfo(symbol="600999.SH", name="*ST示例", market=MarketType.A_SHARE, is_st=True)
+    ok_st, _ = rules.passes_universe_filter(st_sec, latest_price=5.0, avg_turnover_20d=2e8)
+    assert ok_st is False
+
+    # A-share 10% mainboard & 20% STAR/ChiNext limit-up detection
+    main_sec = SecurityInfo(symbol="600036.SH", name="招商银行", market=MarketType.A_SHARE, board=BoardType.MAIN)
+    star_sec = SecurityInfo(symbol="688981.SH", name="中芯国际", market=MarketType.A_SHARE, board=BoardType.STAR_CHINEXT)
+    assert rules.is_limit_up_locked(main_sec, 11.00, 10.00) is True
+    assert rules.is_limit_up_locked(star_sec, 11.00, 10.00) is False
+    assert rules.is_limit_up_locked(star_sec, 12.00, 10.00) is True
+
+
+def test_news_pit_cutoff_dedup_and_veto_minefield() -> None:
+    settings = load_settings()
+    univ = SecurityMaster(include_synthetic_traps=True)
+    prov = NewsAnnouncementProvider(univ, prefer_live=False)
+    funnel = NewsEventFunnel(settings)
+    d = date(2026, 11, 27)
+
+    # At 14:30 intraday, 17:30 post-market Shenhua dividend news MUST NOT leak!
+    intraday_events = prov.fetch_events_as_of(datetime.combine(d, time(14, 30, 0)))
+    assert all("01088.HK" not in ev.symbols for ev in intraday_events)
+
+    # Duplicate media repost on CMB (10:05 vs 10:14) must be deduplicated into 1 event
+    analyzed = funnel.analyze_events(intraday_events)
+    cmb_events = [ev for ev in analyzed if "03968.HK" in ev.symbols]
+    assert len(cmb_events) == 1
+    assert cmb_events[0].sentiment_score > 0.3
+
+    # HKEX discounted share placement triggers immediate Veto Risk!
+    score_2269, veto_2269, _ = funnel.aggregate_symbol_news("02269.HK", analyzed)
+    assert veto_2269 is True
+    assert score_2269 == 0.0
+
+    # At 18:00 post-market review, 17:30 announcement becomes visible for tomorrow's watchlist
+    eod_events = prov.fetch_events_as_of(datetime.combine(d, time(18, 0, 0)))
+    assert any("01088.HK" in ev.symbols for ev in eod_events)
+
+
+def test_closed_loop_scan_t1_unlock_review_and_api(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "state.db",
+        parquet_dir=tmp_path / "parquet",
+        reports_dir=tmp_path / "reports",
+    )
+    target_day = date(2026, 11, 27)
+
+    # 1. Intraday scan emits signals (both BUY and 02269.HK RISK_EXIT)
+    sigs = orch.run_intraday_scan(
+        as_of=datetime.combine(target_day, time(14, 30, 0)),
+        notify=False,
+        bypass_cooldown=True,
+    )
+    assert len(sigs) >= 3
+    assert any(s.action in (SignalAction.BUY, SignalAction.STRONG_BUY) for s in sigs)
+    assert any(s.symbol == "02269.HK" and s.action == SignalAction.RISK_EXIT for s in sigs)
+
+    # Verify A-share positions start as LOCKED_T0 on entry day
+    open_before = orch.state_store.get_open_shadow_positions()
+    a_positions_before = [p for p in open_before if p.market == MarketType.A_SHARE]
+    assert len(a_positions_before) >= 1
+    assert all(p.state == PositionState.LOCKED_T0 for p in a_positions_before)
+
+    # 2. Run Close+30m Post-Market Review
+    rep = orch.run_post_market_review(target_date=target_day, notify=False)
+    assert rep is not None
+    assert rep.scheduled_trigger_time == "16:40"
+    assert len(rep.audits) == len(sigs)
+    assert len(rep.tomorrow_watchlist) >= 3
+    assert (tmp_path / "reports" / "2026-11-27_review.md").exists()
+
+    # Verify A-share LOCKED_T0 positions automatically unlocked to TRADABLE_T1 after EOD review!
+    open_after = orch.state_store.get_open_shadow_positions()
+    a_positions_after = [p for p in open_after if p.market == MarketType.A_SHARE]
+    assert all(p.state == PositionState.TRADABLE_T1 for p in a_positions_after)
+    assert orch.state_store.count_news_fingerprints() >= 3
+
+    # Verify 08:45 Pre-Market Morning Brief uses persisted watchlist, regime, and open positions
+    brief = orch.run_pre_market_brief(target_date=date(2026, 11, 30), notify=False)
+    assert "08:45 盘前双市场策略早报" in brief
+    assert "重点突破观察池" in brief
+
+    # Verify Shadow Portfolio Take-Profit (SignalAction.SELL) closes TRADABLE_T1 position when target hit
+    tradable_pos = open_after[0]
+    lowered_target = tradable_pos.model_copy(update={"target_price": tradable_pos.current_price * 0.98})
+    orch.state_store.upsert_shadow_position(lowered_target)
+    next_sigs = orch.run_intraday_scan(
+        as_of=datetime.combine(date(2026, 11, 30), time(10, 30, 0)),
+        notify=False,
+        bypass_cooldown=True,
+    )
+    assert any(
+        s.symbol == tradable_pos.symbol and s.action == SignalAction.SELL and s.source_strategy == "TAKE_PROFIT"
+        for s in next_sigs
+    )
+
+    # Verify HK-only holiday review includes post-holiday A-share mapping note
+    hk_rep = orch.run_post_market_review(target_date=date(2026, 10, 2), notify=False)
+    assert hk_rep is not None
+    assert hk_rep.trigger_scenario == "HK_FULL_DAY_ONLY"
+    assert "假期港股对节后A股开盘映射预判" in hk_rep.markdown_text
+
+    # 3. Backtester runs cleanly with positive trade count & equity curve
+    bt = orch.run_backtest(target_date=target_day, holding_days=5)
+    assert bt.total_trades > 0
+    assert len(bt.equity_curve) >= 2
+
+    # 4. FastAPI showcase & live API endpoints respond properly
+    client = TestClient(create_app(orch))
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert "Quant-AH" in r_index.text
+
+    r_dash = client.get("/api/dashboard")
+    assert r_dash.status_code == 200
+    dash = r_dash.json()
+    assert dash["universe_count"] >= 80
+    assert dash["stock_count"] == 66
+    assert dash["etf_count"] == 18
+    assert len(dash["sectors"]) == 12
+    assert len(dash["focus_sectors"]) >= 1
+    assert len(dash["stock_recommendations"]) >= 60
+    assert len(dash["etf_recommendations"]) == 18
+    assert len(dash["quotes"]) >= 10
+    assert len(dash["audits"]) >= 1
+    assert len(dash["ah_premium_series"]) == 20
+    assert len(dash["equity_series"]) >= 2
+
+    r_mb = client.post("/api/morning-brief")
+    assert r_mb.status_code == 200
+    assert "08:45" in r_mb.json()["markdown"]
+
+    # 5. Live daemon APScheduler job registration check (08:45 brief + intraday + Close+30m dispatcher)
+    sched = orch.build_scheduler()
+    job_ids = {j.id for j in sched.get_jobs()}
+    assert {"pre_market_morning_brief", "intraday_scan", "dynamic_close_plus_30m_dispatcher"} <= job_ids
+
+
+def test_default_live_mode_and_realtime_quotes(tmp_path: Path) -> None:
+    live_orch = QuantWorkflowOrchestrator(
+        db_path=tmp_path / "live_state.db",
+        parquet_dir=tmp_path / "live_parquet",
+        reports_dir=tmp_path / "live_reports",
+    )
+    assert live_orch.prefer_live_data is True
+    assert live_orch.universe.get("08999.HK") is None
+    assert live_orch.universe.get("00981.HK") is not None
+    assert live_orch.universe.get("688981.SH") is not None
+
+    quotes = live_orch.market_provider.fetch_realtime_quotes(["00981.HK", "688981.SH", "600036.SH", "588200.SH"])
+    if quotes:
+        assert quotes["00981.HK"]["last"] > 35.0
+        assert quotes["688981.SH"]["last"] > 80.0
+        assert quotes["600036.SH"]["last"] > 25.0
+        assert quotes["588200.SH"]["last"] > 0.5
+
+
+def test_full_sector_rotation_stock_pricing_and_etf_analysis(tmp_path: Path) -> None:
+    settings = load_settings()
+    rules = MarketRuleEngine(settings)
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "sector_etf.db",
+        parquet_dir=tmp_path / "sector_parquet",
+        reports_dir=tmp_path / "sector_reports",
+    )
+
+    # 1. Verify ETF microstructure: 0.001 CNY tick, 0% stamp duty, 20% STAR ETF limit, T+0 flag
+    star_etf = orch.universe.get("588200.SH")
+    hk_tech_etf = orch.universe.get("513180.SH")
+    a_stock = orch.universe.get("600036.SH")
+    assert star_etf is not None and star_etf.asset_type == AssetType.ETF
+    assert hk_tech_etf is not None and hk_tech_etf.t0_tradable is True
+    assert a_stock is not None
+
+    assert rules.get_tick_size(star_etf.market, 2.587, asset_type=star_etf.asset_type) == 0.001
+    assert rules.round_security_price(star_etf, 2.5876) == 2.588
+    assert rules.estimate_round_trip_cost_pct(
+        star_etf.market, 2.588, asset_type=star_etf.asset_type
+    ) < rules.estimate_round_trip_cost_pct(a_stock.market, 42.0, asset_type=a_stock.asset_type)
+    assert rules.is_limit_up_locked(star_etf, 2.20, 2.00) is False
+    assert rules.is_limit_up_locked(star_etf, 2.40, 2.00) is True
+
+    # 2. Verify 12-sector overview + stock buy/sell prices + 18 ETF recommendations
+    scan = orch.run_full_market_analysis(as_of=datetime(2026, 11, 27, 14, 30, 0))
+    assert len(scan.sectors) == 12
+    assert len(scan.focus_sectors) >= 1
+    assert len(scan.stock_recommendations) >= 60
+    assert len(scan.etf_recommendations) == 18
+
+    for rec in scan.stock_recommendations + scan.etf_recommendations:
+        assert rec.ideal_buy_price > 0
+        assert rec.buy_zone_low <= rec.buy_zone_high
+        assert rec.sell_target_price > 0
+        assert rec.stop_loss_price > 0
+
+    assert any(r.tier in ("STRONG_BUY", "BUY") for r in scan.stock_recommendations)
+    assert any(r.tier in ("STRONG_BUY", "BUY") for r in scan.etf_recommendations)
+
+
+
+

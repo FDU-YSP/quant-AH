@@ -1,0 +1,44 @@
+system:
+  name: "Quant-AH"
+  version: "0.1.0"
+  timezone: "Asia/Shanghai"
+  non_custodial_mode: true   # Strictly read-only / signal-only: never executes broker orders
+
+universe:
+  min_a_avg_turnover_cny: 50000000     # 5,000万 RMB 20日均成交额门槛
+  min_hk_avg_turnover_hkd: 30000000    # 3,000万 HKD 20日均成交额门槛
+  min_hk_price_hkd: 1.00               # 剔除 < 1.0 HKD 仙股
+  exclude_st: true
+  watchlist_max_size: 40
+
+scoring:
+  weights:
+    technical: 0.38
+    smart_flow: 0.22
+    cross_market_ah: 0.20
+    news_catalyst: 0.20
+  thresholds:
+    strong_buy: 82.0
+    buy: 68.0
+    watch: 55.0
+    sell: 45.0
+  hk_min_expected_return_pct: 1.5      # 港股高摩擦成本保护门槛
+
+risk:
+  signal_cooldown_minutes: 180         # 同标的同方向信号冷却期 (3小时)
+  atr_stop_multiplier: 2.0             # 默认 2x ATR 止损线
+  atr_target_multiplier: 4.2           # 默认 4.2x ATR 阶段止盈目标
+  near_stop_warning_pct: 1.5           # 收盘距止损位 < 1.5% 次日预警
+  strategy_decay_winrate_floor: 0.40   # 近20笔胜率低于40%触发策略衰减黄灯
+
+scheduler:
+  pre_market_time: "08:45"
+  intraday_scan_interval_seconds: 60
+  post_market_delay_minutes: 30        # 收盘后 30 分钟自动触发复盘 (A股15:30 / 港股全日市16:40 / 半日市12:40)
+  push_separate_a_stage1_report: false # 默认 15:30 静默固化A股数据，16:40 统一推送 A+H 合并复盘
+  data_readiness_retries: 3
+  data_readiness_retry_interval_sec: 180
+
+web:
+  host: "127.0.0.1"
+  port: 8688

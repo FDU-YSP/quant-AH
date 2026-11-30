@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quant-AH | A股+港股H股+场内ETF量化分析与自动复盘系统</title>
+  <link rel="stylesheet" href="styles.css?v=3.0" />
+</head>
+<body>
+  <div class="grid-backdrop"></div>
+
+  <div class="container">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">AH</div>
+        <div>
+          <div class="brand-title">Quant-AH 量化决策与盘后复盘系统</div>
+          <div class="brand-sub">Non-Custodial Signal Engine · A-Share &amp; HKEX H-Share</div>
+        </div>
+      </div>
+
+      <!-- Primary Two-View Switcher -->
+      <div class="view-switcher" role="tablist" aria-label="界面切换">
+        <button type="button" class="view-tab active" data-switch-view="overview" role="tab" aria-selected="true">
+          🏛️ 系统架构与介绍
+        </button>
+        <button type="button" class="view-tab" data-switch-view="trading" role="tab" aria-selected="false">
+          📈 策略与实时交易信号
+        </button>
+      </div>
+
+      <div id="engineBadge" class="engine-badge offline">
+        <span class="pulse-dot"></span>
+        <span id="engineStatusText">STANDALONE SHOWCASE</span>
+      </div>
+    </header>
+
+    <!-- ==================== VIEW 1: SYSTEM INTRODUCTION & ARCHITECTURE ==================== -->
+    <main id="view-overview" class="view-panel active-view">
+      <div class="subnav-bar">
+        <span class="subnav-label">本页导览：</span>
+        <a href="#overview-hero" data-target-view="overview">核心定位与指标</a>
+        <a href="#arch" data-target-view="overview">六层动态架构图</a>
+        <a href="#calendar" data-target-view="overview">A/H日历与收盘+30m机制</a>
+        <button type="button" class="subnav-jump" data-switch-view="trading">前往「策略与实时交易信号」→</button>
+      </div>
+
+      <!-- Hero -->
+      <section id="overview-hero" class="hero">
+        <div>
+          <div class="pill-row">
+            <span class="pill emerald">零交易权限 · 安全物理隔离</span>
+            <span class="pill">Conda: d2l (Python 3.14 + PyTorch 2.15)</span>
+            <span class="pill amber">Close + 30min 每日自动复盘验证</span>
+          </div>
+          <h1>走势量价 × 实时公告消息<br/>面向 A 股与港股 H 股的闭环信号系统</h1>
+          <p>
+            不直接触碰券商交易账户，专注在多周期技术突破、南向聪明钱、AH 同股同权折溢价与巨潮/披露易突发公告中捕捉高胜率买卖点；内置<strong>虚拟持仓账本（A股 T+1 锁 + ATR 移动止损）</strong>与<strong>收盘后 30 分钟自动复盘审计系统</strong>，实现“发信号 → 跟踪 → 盘后验真”完整闭环。
+          </p>
+          <div class="action-row">
+            <button type="button" id="btnGoTrading" class="btn primary" data-switch-view="trading">
+              📈 进入策略与实时交易信号台 →
+            </button>
+            <a href="#arch" class="btn" data-target-view="overview">🧬 浏览六层动态架构图</a>
+            <a href="#calendar" class="btn" data-target-view="overview">⏱️ 查看收盘+30m调度机制</a>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">跨市场双核心标的池</div>
+            <div class="kpi-value" id="kpiUniverse">A + H 双市场</div>
+            <div class="kpi-foot">自动过滤 ST / &lt;1 HKD 仙股 / 低流动性陷阱</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">盘后自动复盘触发延迟</div>
+            <div class="kpi-value">Close + 30m</div>
+            <div class="kpi-foot" id="kpiNextReview">常态 15:30 固化A股 · 16:40 全市场总复盘</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">近20日共振策略模拟胜率</div>
+            <div class="kpi-value" id="kpiWinRate">66.7%</div>
+            <div class="kpi-foot">扣除 A股印花税 &amp; 港股双边0.1%印花税+点差</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">当前大盘环境系数 (Regime)</div>
+            <div class="kpi-value" id="kpiRegime">1.05x 偏暖</div>
+            <div class="kpi-foot">A股 15:00 收盘后跟踪 15:00-16:10 港股尾盘</div>
+          </div>
+        </div>
+      </section>
+
+    <!-- Section 1: Dynamic Animated Architecture SVG -->
+    <section id="arch" class="section">
+      <div class="section-header">
+        <div>
+          <div class="section-title">🧬 六层全链路动态架构图（点击任意模块查看底层设计）</div>
+          <div class="section-sub">蓝色脉冲代表盘中实时数据与信号正向流；金色脉冲代表收盘后 30 分钟复盘验证与权重自省反馈闭环</div>
+        </div>
+      </div>
+
+      <div class="arch-layout">
+        <div class="svg-stage">
+          <svg viewBox="0 0 880 540" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="nodeGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0f172a" />
+                <stop offset="100%" stop-color="#1e293b" />
+              </linearGradient>
+              <filter id="glow">
+                <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+                <feMerge>
+                  <feMergeNode in="coloredBlur"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Animated Flow Connectors -->
+            <path id="p1" class="flow-path" d="M 220 88 L 220 135" />
+            <path id="p2" class="flow-path" d="M 620 88 L 620 135" />
+            <path id="p3" class="flow-path" d="M 310 195 L 230 245" />
+            <path id="p4" class="flow-path" d="M 530 195 L 610 245" />
+            <path id="p5" class="flow-path" d="M 230 325 L 360 370" />
+            <path id="p6" class="flow-path" d="M 610 325 L 480 370" />
+            <path id="p7" class="flow-path" d="M 420 430 L 250 470" />
+            <path id="p8" class="flow-path" d="M 460 430 L 630 470" />
+            <!-- Feedback loop from Close+30m Review back to Strategy & Watchlist -->
+            <path id="pFeedback" class="flow-path feedback" d="M 790 492 C 855 492, 855 165, 755 165" />
+
+            <!-- Moving Particles -->
+            <circle r="4.5" fill="#38bdf8" filter="url(#glow)">
+              <animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion>
+            </circle>
+            <circle r="4.5" fill="#10b981" filter="url(#glow)">
+              <animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion>
+            </circle>
+            <circle r="4.5" fill="#38bdf8" filter="url(#glow)">
+              <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion>
+            </circle>
+            <circle r="4.5" fill="#10b981" filter="url(#glow)">
+              <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#p4"/></animateMotion>
+            </circle>
+            <circle r="5" fill="#38bdf8" filter="url(#glow)">
+              <animateMotion dur="2.3s" repeatCount="indefinite"><mpath href="#p5"/></animateMotion>
+            </circle>
+            <circle r="5" fill="#a78bfa" filter="url(#glow)">
+              <animateMotion dur="2.3s" repeatCount="indefinite"><mpath href="#p6"/></animateMotion>
+            </circle>
+            <circle r="5" fill="#10b981" filter="url(#glow)">
+              <animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#p7"/></animateMotion>
+            </circle>
+            <circle r="5" fill="#f59e0b" filter="url(#glow)">
+              <animateMotion dur="2.5s" repeatCount="indefinite"><mpath href="#p8"/></animateMotion>
+            </circle>
+            <circle r="5.5" fill="#f59e0b" filter="url(#glow)">
+              <animateMotion dur="4.2s" repeatCount="indefinite"><mpath href="#pFeedback"/></animateMotion>
+            </circle>
+
+            <!-- Layer 1: Data Sources -->
+            <g class="arch-node active" data-node="sources_market">
+              <rect x="65" y="24" width="310" height="64" rx="12" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="1.6"/>
+              <text x="85" y="50" fill="#38bdf8" font-size="13" font-weight="bold">1A. A+H 行情与跨境资金源</text>
+              <text x="85" y="71" fill="#94a3b8" font-size="11">AKShare · 实时HTTP轮询 · AH溢价 · 南向港股通 · 汇率</text>
+            </g>
+
+            <g class="arch-node" data-node="sources_news">
+              <rect x="465" y="24" width="320" height="64" rx="12" fill="url(#nodeGrad)" stroke="#10b981" stroke-width="1.6"/>
+              <text x="485" y="50" fill="#10b981" font-size="13" font-weight="bold">1B. 法定公告与 7x24 快讯源</text>
+              <text x="485" y="71" fill="#94a3b8" font-size="11">巨潮资讯(A股) · 港交所披露易HKEXnews · 财联社/格隆汇</text>
+            </g>
+
+            <!-- Layer 2: Storage & Normalization -->
+            <g class="arch-node" data-node="data_layer">
+              <rect x="115" y="135" width="640" height="62" rx="12" fill="url(#nodeGrad)" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="140" y="162" fill="#e2e8f0" font-size="13" font-weight="bold">2. 标准化主表与本地高性能存储层 (Security Master + DuckDB/Parquet + SQLite)</text>
+              <text x="140" y="182" fill="#94a3b8" font-size="11">600036.SH ↔ 03968.HK 双代码映射 · PIT精确秒级时间戳(防未来函数) · 动态前/后复权 · 明日观察池缓存</text>
+            </g>
+
+            <!-- Layer 3: Dual Analytics Engines -->
+            <g class="arch-node" data-node="quant_engine">
+              <rect x="65" y="245" width="335" height="80" rx="12" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="1.6"/>
+              <text x="85" y="272" fill="#38bdf8" font-size="13" font-weight="bold">3A. 走势与跨市场量化引擎 (Quant Engine)</text>
+              <text x="85" y="292" fill="#cbd5e1" font-size="11">• 日线定趋势 + 15m/30m 突破回踩 VWAP + ATR止损</text>
+              <text x="85" y="310" fill="#94a3b8" font-size="11">• AH折溢价 Z-Score 回归 · 15:00-16:10 尾盘传导 · PyTorch</text>
+            </g>
+
+            <g class="arch-node" data-node="nlp_engine">
+              <rect x="445" y="245" width="340" height="80" rx="12" fill="url(#nodeGrad)" stroke="#a78bfa" stroke-width="1.6"/>
+              <text x="465" y="272" fill="#a78bfa" font-size="13" font-weight="bold">3B. 两级漏斗消息事件引擎 (NLP &amp; Event)</text>
+              <text x="465" y="292" fill="#cbd5e1" font-size="11">• L1: SimHash语义去重 + 毫秒级港股配股/供股排雷直通车</text>
+              <text x="465" y="310" fill="#94a3b8" font-size="11">• L2: 本地 PyTorch 情感向量 + 可选 LLM 结构化 JSON 精析</text>
+            </g>
+
+            <!-- Layer 4: Signal Synthesis & Risk Gate -->
+            <g class="arch-node" data-node="signal_risk">
+              <rect x="135" y="368" width="585" height="64" rx="12" fill="url(#nodeGrad)" stroke="#34d399" stroke-width="1.8"/>
+              <text x="158" y="394" fill="#34d399" font-size="13" font-weight="bold">4 &amp; 5. 多维共振打分卡 × 硬风控拦截 × 虚拟持仓账本 (Shadow Portfolio)</text>
+              <text x="158" y="415" fill="#94a3b8" font-size="11">大盘环境系数调节 · 重大利空一票否决 · A股T+1锁与涨跌停过滤 · 港股Spread摩擦保护 · 3h防抖冷却</text>
+            </g>
+
+            <!-- Layer 6A & 6B: Push & Auto-Review -->
+            <g class="arch-node" data-node="notifier">
+              <rect x="65" y="466" width="345" height="58" rx="12" fill="url(#nodeGrad)" stroke="#10b981" stroke-width="1.6"/>
+              <text x="85" y="491" fill="#10b981" font-size="13" font-weight="bold">6A. 多渠道即时买卖信号推送网关</text>
+              <text x="85" y="510" fill="#94a3b8" font-size="11">飞书 / 企微 / Telegram / iOS Bark · 含代码/区间/止损/逻辑</text>
+            </g>
+
+            <g class="arch-node" data-node="auto_review">
+              <rect x="445" y="466" width="345" height="58" rx="12" fill="url(#nodeGrad)" stroke="#f59e0b" stroke-width="1.8"/>
+              <text x="465" y="491" fill="#f59e0b" font-size="13" font-weight="bold">6B. 收盘+30m 自动复盘与策略验证引擎 ↺</text>
+              <text x="465" y="510" fill="#fde68a" font-size="11">15:30/16:40自动触发 · MFE/MAE审计 · 胜率记分牌 · 明日选股</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Interactive Node Inspector -->
+        <div class="inspector-card" id="nodeInspector">
+          <div>
+            <div class="inspector-tag" id="inspTag">MODULE INSPECTOR · LAYER 1A</div>
+            <div class="inspector-title" id="inspTitle">1A. A+H 行情与跨境资金源</div>
+            <p style="font-size:0.85rem;color:#94a3b8" id="inspDesc">
+              负责统一采集沪深 A 股与香港联交所 H 股多周期 K 线、盘中准实时快照、恒生 AH 溢价指数、南向港股通席位流向及实时港币/人民币汇率。
+            </p>
+            <ul class="inspector-list" id="inspBullets">
+              <li>支持 AKShare 免费数据主通道 + 轻量异步 HTTP 快照 + 离线高保真回退</li>
+              <li>内置 600036.SH ↔ 03968.HK 等核心 AH 同股同权映射表</li>
+              <li>自动计算港交所分段最小变动价位 (Spread Table) 与每手股数</li>
+            </ul>
+          </div>
+          <div class="code-chip" id="inspPath">📂 模块路径: src/quant_ah/data/</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive A+H Calendar & Close+30m Trigger -->
+    <section id="calendar" class="section">
+      <div class="section-header">
+        <div>
+          <div class="section-title">⏱️ A/H 跨市场交易时段与「收盘 + 30分钟」动态复盘触发模拟器</div>
+          <div class="section-sub">切换不同节假日与半日市情景，观察系统如何动态对齐交易时段与盘后自动复盘时间</div>
+        </div>
+        <div class="scenario-tabs" id="calendarTabs">
+          <button class="tab-btn active" data-cal="joint">A+H 共同交易日 (常态)</button>
+          <button class="tab-btn" data-cal="a_only">仅 A 股开盘日 (港股假期)</button>
+          <button class="tab-btn" data-cal="hk_only">仅 H 股全日市 (A股长假)</button>
+          <button class="tab-btn" data-cal="hk_half">港股半日市 (除夕/圣诞前夕)</button>
+        </div>
+      </div>
+
+      <div class="timeline-box">
+        <div class="timeline-axis">
+          <span>09:00</span><span>10:00</span><span>11:00</span><span>12:00</span>
+          <span>13:00</span><span>14:00</span><span>15:00</span><span>16:00</span><span>17:00</span>
+        </div>
+
+        <div class="track-row">
+          <div class="track-label">🇨🇳 沪深 A 股</div>
+          <div class="track-bar" id="trackA">
+            <div class="playhead"></div>
+          </div>
+        </div>
+
+        <div class="track-row">
+          <div class="track-label">🇭🇰 港股 H 股</div>
+          <div class="track-bar" id="trackH">
+            <div class="playhead"></div>
+          </div>
+        </div>
+
+        <div class="track-row" style="margin-bottom:0">
+          <div class="track-label">🤖 系统自动任务</div>
+          <div class="track-bar" id="trackSys">
+            <div class="playhead"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="calendar-explain" id="calendarExplain">
+        <span>📌 <strong>当前调度策略：</strong>15:30 静默执行 Stage-1 A股数据落盘与 T+1 准备；港股 16:10 收市竞价结束半小时后（<strong>16:40</strong>）自动触发全市场深度复盘与信号验证推送。</span>
+        <span style="font-family:var(--mono)">Trigger = max(Close) + 30m</span>
+      </div>
+
+      <div class="diff-grid" style="margin-top:16px">
+        <div class="diff-card">
+          <h4>🔒 T+1 vs T+0 虚拟持仓闭环</h4>
+          <p>A 股买入信号当日标记为 <code>LOCKED_T0</code> 严禁日内平仓误报，盘后复盘自动解锁为 <code>TRADABLE_T1</code>；港股 H 股支持日内 T+0 极速止损排雷。</p>
+        </div>
+        <div class="diff-card">
+          <h4>💸 双边印花税与价位表损耗保护</h4>
+          <p>A 股来回摩擦约 0.08%；港股双边各 0.1% 印花税叠加 Tick 价差约 0.28%+，系统自动过滤港股预期涨幅 &lt; 1.5% 的微利噪音信号。</p>
+        </div>
+        <div class="diff-card">
+          <h4>⚡ 15:00-16:10 尾盘独交易窗口</h4>
+          <p>A 股收盘后港股仍交易 70 分钟（含收市竞价），复盘引擎专门量化该时段恒科与 H 股异动，生成次日 A 股开盘领先风向标。</p>
+        </div>
+      </div>
+    </section>
+    </main>
+
+    <!-- ==================== VIEW 2: STRATEGY & LIVE TRADING SIGNALS ==================== -->
+    <main id="view-trading" class="view-panel">
+      <!-- Compact Live Strategy & Signal Command Header -->
+      <section class="trading-command-bar">
+        <div class="trading-cmd-left">
+          <div class="trading-cmd-title">⚡ A+H 全板块扫描 · 个股与A股ETF买卖决策工作台</div>
+          <div class="trading-kpi-strip">
+            <span class="mini-kpi">数据源：<strong id="tradeKpiMode">LIVE_REALTIME</strong></span>
+            <span class="mini-kpi">覆盖标的：<strong id="tradeKpiCoverage">12板块 · 66股 · 18只ETF</strong></span>
+            <span class="mini-kpi">港币汇率：<strong id="tradeKpiFx">0.8491</strong></span>
+            <span class="mini-kpi">大盘环境：<strong id="tradeKpiRegime">震荡均衡 (1.00x)</strong></span>
+            <span class="mini-kpi">复盘调度：<strong id="tradeKpiSchedule">16:40 自动复盘</strong></span>
+          </div>
+        </div>
+        <div class="action-row">
+          <button type="button" id="btnRunScan" class="btn primary">⚡ 立即全市场扫描</button>
+          <button type="button" id="btnMorningBrief" class="btn">🌅 08:45盘前早报</button>
+          <button type="button" id="btnRunReview" class="btn">📊 收盘+30m复盘验证</button>
+          <button type="button" class="subnav-jump" data-switch-view="overview">← 系统介绍</button>
+        </div>
+      </section>
+
+      <!-- Executive Real-Time Market Scan Banner -->
+      <div class="exec-banner" id="execSummaryBanner">
+        <div class="exec-summary-line" id="marketSummaryText">正在同步沪深交易所 &amp; 港交所 12 大板块、66 只核心 A+H 股票与 18 只场内 ETF 实时行情...</div>
+        <div class="exec-pills-row">
+          <div class="exec-pill-group">
+            <span class="exec-pill-label">🔥 当前重点关注板块：</span>
+            <div id="focusSectorPills" class="pill-list"></div>
+          </div>
+          <div class="exec-pill-group">
+            <span class="exec-pill-label">⚠️ 当前弱势规避板块：</span>
+            <div id="avoidSectorPills" class="pill-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5-Module Sub-Workspace Tabs inside Trading View (No more long vertical stacking!) -->
+      <div class="trading-subtabs" role="tablist" aria-label="策略子模块切换">
+        <button type="button" class="subtab-btn active" data-subtab="sectors">
+          🧭 12大板块全景概括 <span class="subtab-count" id="cntSectors">12</span>
+        </button>
+        <button type="button" class="subtab-btn" data-subtab="stocks">
+          🎯 个股强烈买入 / 卖出决策 <span class="subtab-count" id="cntStocks">66</span>
+        </button>
+        <button type="button" class="subtab-btn" data-subtab="etfs">
+          📊 A股 ETF 分析与买卖推荐 <span class="subtab-count" id="cntEtfs">18</span>
+        </button>
+        <button type="button" class="subtab-btn" data-subtab="review">
+          📈 AH比价曲线 &amp; 复盘验证
+        </button>
+        <button type="button" class="subtab-btn" data-subtab="sandbox">
+          🎛️ 四维融合信号沙盘
+        </button>
+      </div>
+
+      <!-- SUB-PANEL 1: 12 SECTORS OVERVIEW & ROTATION -->
+      <div id="subpanel-sectors" class="trading-subpanel active-subpanel">
+        <section id="sectors" class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">🧭 A+H 十二大核心行业板块实时扫描与主线研判</div>
+              <div class="section-sub">综合板块日内涨跌广度、5日动量、20日均线站上率、资金流向与成交额计算板块景气热度（点击任意板块卡片可直达查看该板块个股买卖建议）</div>
+            </div>
+          </div>
+          <div class="sector-grid" id="sectorGrid"></div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 2: STOCK ACTIONABLE BUY / SELL / FOCUS RECOMMENDATIONS -->
+      <div id="subpanel-stocks" class="trading-subpanel">
+        <section id="live-quotes" class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">🎯 A+H 个股强烈买入 / 重点关注 / 建议卖出决策清单（含精确买入价与卖出目标价）</div>
+              <div class="section-sub" id="liveDataSourceSub">基于实时盘口 VWAP、EMA20 支撑与 14日 ATR 波动率测算【建议买入价 / 建仓区间】、【目标卖出止盈价】与【风控止损卖出价】</div>
+            </div>
+            <div class="filter-bar">
+              <div class="scenario-tabs" id="stockTierTabs">
+                <button type="button" class="tab-btn active" data-stock-tier="ACTIONABLE_BUY">🔥 强烈买入 &amp; 推荐买入</button>
+                <button type="button" class="tab-btn" data-stock-tier="STRONG_BUY">仅看强烈推荐买入</button>
+                <button type="button" class="tab-btn" data-stock-tier="WATCH">👀 重点关注股票</button>
+                <button type="button" class="tab-btn" data-stock-tier="ACTIONABLE_SELL">🚨 建议卖出 / 规避</button>
+                <button type="button" class="tab-btn" data-stock-tier="ALL">🌐 全部 66 只股票</button>
+              </div>
+              <select id="sectorFilterSelect" class="sector-select" aria-label="按行业板块筛选">
+                <option value="ALL">全部 12 大行业板块</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>代码 / 名称</th>
+                  <th>市场 / 板块 / AH溢价</th>
+                  <th>最新现价 &amp; 涨跌</th>
+                  <th>决策评级 &amp; 综合分</th>
+                  <th>🟢 建议买入价格 (建仓区间)</th>
+                  <th>🔴 目标卖出止盈价 / 🛡️ 止损价</th>
+                  <th>盈亏比</th>
+                  <th>核心量化与基本面催化逻辑</th>
+                </tr>
+              </thead>
+              <tbody id="quotesTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 3: A-SHARE ETF QUANT ANALYSIS & BUY/SELL RECOMMENDATIONS -->
+      <div id="subpanel-etfs" class="trading-subpanel">
+        <section id="etf-center" class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">📊 A股场内核心 ETF 量化分析与买卖推荐专区（0.001元精度 · 免征印花税）</div>
+              <div class="section-sub">覆盖宽基核心、硬科技主题、行业景气及支持【日内 T+0 回转】的港股跨境/黄金 ETF，结合相对沪深300的 20日超额 Alpha 与板块联动打分</div>
+            </div>
+            <div class="scenario-tabs" id="etfFilterTabs">
+              <button type="button" class="tab-btn active" data-etf-filter="ALL">全部 18 只核心 ETF</button>
+              <button type="button" class="tab-btn" data-etf-filter="BUY">🔥 强烈买入 &amp; 推荐买入 ETF</button>
+              <button type="button" class="tab-btn" data-etf-filter="SELL">🔻 建议卖出 / 减仓 ETF</button>
+              <button type="button" class="tab-btn" data-etf-filter="T0">⚡ 支持 T+0 日内回转 ETF</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ETF 代码 / 名称</th>
+                  <th>ETF 分类 &amp; 交易制度</th>
+                  <th>最新现价 (0.001精度)</th>
+                  <th>近20日超额 Alpha</th>
+                  <th>评级 &amp; 评分</th>
+                  <th>🟢 建议买入价 (分批区间)</th>
+                  <th>🔴 目标卖出止盈价 / 🛡️ 止损价</th>
+                  <th>联动板块与配置逻辑</th>
+                </tr>
+              </thead>
+              <tbody id="etfTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 4: CHARTS & POST-MARKET AUTO-REVIEW -->
+      <div id="subpanel-review" class="trading-subpanel">
+        <!-- Dynamic Canvas Charts -->
+        <section id="charts" class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">📈 跨市场 AH 溢价走廊与子策略滚动净值归因</div>
+              <div class="section-sub">实时渲染同股同权折溢价均值回归带（极值分位触发阈值）及扣除双市场真实税费后的子策略表现对比</div>
+            </div>
+          </div>
+
+          <div class="dual-charts">
+            <div class="chart-card">
+              <h3 id="ahChartTitle">中芯国际 (688981.SH / 00981.HK) 真实 AH 比价指数走势</h3>
+              <p>当溢价率向上突破高位极值分位虚线且南向资金转正时，触发 H 股折价配置信号</p>
+              <canvas id="canvasAH"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3>四类子策略近 20 交易日滚动胜率与超额收益净值 (扣费后)</h3>
+              <p>对比 [量价+公告共振] vs [AH溢价回归] vs [纯量价突破] vs [基准恒指/沪深300]</p>
+              <canvas id="canvasEquity"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- Post-Market Auto-Review & Signal Audit -->
+        <section id="review" class="section">
+          <div class="section-header">
+            <div>
+              <div class="section-title">🛡️ 当日买卖信号追踪与盘后自动复盘验证台 (Close + 30min Audit)</div>
+              <div class="section-sub">自动回放当日所有发出信号的最新浮盈、MFE/MAE 日内择时偏离与止损避险贡献度，绝不“只喊买不验真”</div>
+            </div>
+          </div>
+
+          <div class="stepper" id="reviewStepper">
+            <div class="step-item active-step">
+              <div class="step-num">STEP 01 · Close+30m</div>
+              <div class="step-title">数据就绪门控</div>
+              <div class="step-desc">校验 A/H 日K、指数、汇率与南向资金落盘</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">STEP 02 · Regime</div>
+              <div class="step-title">大盘情绪温度计</div>
+              <div class="step-desc">涨跌停/沽空率/15:00-16:10尾盘异动诊断</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">STEP 03 · Audit</div>
+              <div class="step-title">当日信号体检</div>
+              <div class="step-desc">逐笔计算收盘盈亏、MFE/MAE 与避险幅度</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">STEP 04 · Shadow</div>
+              <div class="step-title">虚拟持仓清算</div>
+              <div class="step-desc">A股 T+1 解锁翻转、上移 ATR 止盈线</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">STEP 05 · Scorecard</div>
+              <div class="step-title">滚动胜率与错题集</div>
+              <div class="step-desc">T-1~T-20 归因，低于40%胜率自动预警降权</div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">STEP 06 · Watchlist</div>
+              <div class="step-title">明日观察池换血</div>
+              <div class="step-desc">截面重算候选股并推送复盘卡片 + 归档MD</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>信号时间</th>
+                  <th>股票 / ETF 名称</th>
+                  <th>市场与制度</th>
+                  <th>信号动作 / 策略源</th>
+                  <th>触发价 → 最新/收盘价</th>
+                  <th>日内 MFE / MAE</th>
+                  <th>策略验证结论</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="live-review-md" id="reviewMarkdownBox"></div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 5: INTERACTIVE 4-FACTOR SANDBOX -->
+      <div id="subpanel-sandbox" class="trading-subpanel">
+        <section id="simulator" class="section" style="padding-top:10px">
+        <div class="section-header">
+          <div>
+            <div class="section-title">🎛️ “量价 × 资金 × AH比价 × 消息”四维融合信号沙盘</div>
+            <div class="section-sub">拖动滑块或开启“重大利空一票否决”，实时推演四维打分状态机与推送给用户的终端信号卡片</div>
+          </div>
+        </div>
+
+        <div class="sim-grid">
+          <div class="controls-box">
+            <div class="slider-group">
+              <div class="slider-head"><span>1. 多周期走势与突破强度 (S_Tech, 权重 35%)</span><span id="valTech">84</span></div>
+              <input type="range" id="slTech" min="0" max="100" value="84" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>2. 南向港股通 / 主力资金流 (S_Flow, 权重 20%)</span><span id="valFlow">78</span></div>
+              <input type="range" id="slFlow" min="0" max="100" value="78" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>3. AH 折溢价极值安全边际 (S_AH, 权重 20%)</span><span id="valAH">88</span></div>
+              <input type="range" id="slAH" min="0" max="100" value="88" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>4. 公告与实时快讯催化分 (S_News, 权重 25%)</span><span id="valNews">80</span></div>
+              <input type="range" id="slNews" min="0" max="100" value="80" />
+            </div>
+            <div class="slider-group" style="margin-bottom:8px">
+              <div class="slider-head"><span>🌍 大盘环境调节系数 (RegimeMultiplier)</span><span id="valRegime">1.05x</span></div>
+              <input type="range" id="slRegime" min="70" max="115" value="105" />
+            </div>
+
+            <label class="toggle-row">
+              <span>🚨 触发港股折价配股 / 立案调查 (一票否决 Veto Rule)</span>
+              <input type="checkbox" id="chkVeto" />
+            </label>
+          </div>
+
+          <div class="signal-preview">
+            <div class="gauge-wrap">
+              <svg width="165" height="165" viewBox="0 0 165 165">
+                <circle cx="82.5" cy="82.5" r="66" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="12" />
+                <circle id="gaugeArc" cx="82.5" cy="82.5" r="66" fill="none" stroke="#10b981" stroke-width="12"
+                  stroke-linecap="round" stroke-dasharray="414.69" stroke-dashoffset="60"
+                  transform="rotate(-90 82.5 82.5)" style="transition:all 0.25s ease" />
+                <text id="gaugeScore" x="82.5" y="79" text-anchor="middle" fill="#f8fafc" font-size="30" font-weight="800" font-family="monospace">86.9</text>
+                <text id="gaugeAction" x="82.5" y="103" text-anchor="middle" fill="#10b981" font-size="12" font-weight="bold">STRONG_BUY</text>
+              </svg>
+              <div style="font-size:0.75rem;color:var(--text-muted)">综合置信度评分 (0~100)</div>
+            </div>
+
+            <div class="terminal-card" id="signalCardPreview"></div>
+          </div>
+        </div>
+      </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js?v=3.0"></script>
+</body>
+</html>
