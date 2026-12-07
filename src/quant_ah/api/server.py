@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 import sys
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from quant_ah.analytics.cross_market.ah_spread import AHCrossMarketEngine
@@ -240,6 +240,12 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
             else datetime.combine(date.today(), time(14, 45, 0))
         )
         sigs = orch.run_intraday_scan(as_of=now, notify=False, bypass_cooldown=True)
+        orch.run_full_market_analysis(
+            as_of=now,
+            trigger_source="manual_scan",
+            persist=True,
+            force_persist=True,
+        )
         orch.run_post_market_review(target_date=date.today(), notify=False, force_on_holiday=True)
         return {
             "signals_generated": len(sigs),
@@ -260,13 +266,69 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
 
     @app.get("/api/us-market")
     def get_us_market() -> dict:
-        us_res = orch.run_us_market_analysis(force_refresh=False)
+        us_res = orch.run_us_market_analysis(force_refresh=False, trigger_source="us_refresh")
         return us_res.model_dump(mode="json")
 
     @app.post("/api/us-scan")
     def trigger_us_scan() -> dict:
-        us_res = orch.run_us_market_analysis(force_refresh=True)
+        us_res = orch.run_us_market_analysis(force_refresh=True, trigger_source="us_scan")
         return us_res.model_dump(mode="json")
+
+    @app.get("/api/analytics/summary")
+    def get_analytics_summary(scope: str = "ALL", include_replay: bool = True) -> dict:
+        return orch.decision_store.compute_regression_and_review_summary(
+            scope=scope.upper(),
+            include_replay=include_replay,
+        )
+
+    @app.get("/api/analytics/decisions")
+    def get_analytics_decisions(
+        scope: str = "ALL",
+        tier: str = "ALL",
+        symbol: str | None = None,
+        include_replay: bool = True,
+        limit: int = 120,
+    ) -> list[dict]:
+        return orch.decision_store.query_decisions(
+            scope=scope.upper(),
+            tier=tier.upper(),
+            symbol=symbol,
+            include_replay=include_replay,
+            limit=limit,
+        )
+
+    @app.post("/api/analytics/backfill")
+    def trigger_analytics_backfill(days: int = 10, scope: str = "ALL") -> dict:
+        reconcile_info = orch.backfill_historical_decisions(
+            sample_days=max(0, min(days, 30)),
+            target_date=date.today(),
+        )
+        summary = orch.decision_store.compute_regression_and_review_summary(
+            scope=scope.upper(),
+            include_replay=True,
+        )
+        return {
+            "backfill": reconcile_info,
+            "summary": summary,
+        }
+
+    @app.get("/api/analytics/export.csv")
+    def export_analytics_csv(
+        dataset: str = "decisions",
+        scope: str = "ALL",
+        include_replay: bool = True,
+    ) -> Response:
+        csv_text = orch.decision_store.export_csv_text(
+            dataset=dataset,
+            scope=scope.upper(),
+            include_replay=include_replay,
+        )
+        fname = f"quant_ah_{dataset}_{scope.lower()}_{date.today().isoformat()}.csv"
+        return Response(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
 
     @app.get("/api/signals")
     def list_signals() -> list[dict]:

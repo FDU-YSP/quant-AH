@@ -248,10 +248,14 @@ class FullMarketSectorAndETFScanner:
                 continue
 
             q = rt_quotes.get(sec.symbol)
-            cur_px = float(q["last"]) if q else snap.latest_price
-            prev_c = float(q["prev_close"]) if q else snap.prev_close
-            pct_chg = float(q["pct_chg"]) if q else round(((cur_px - prev_c) / max(prev_c, 0.01)) * 100.0, 2)
-            turn_yi = (float(q["turnover"]) if q else snap.avg_turnover_20d) / 1e8
+            cur_px = float(q.get("last", snap.latest_price)) if q else snap.latest_price
+            prev_c = float(q.get("prev_close", snap.prev_close)) if q else snap.prev_close
+            pct_chg = (
+                float(q["pct_chg"])
+                if (q and "pct_chg" in q)
+                else round(((cur_px - prev_c) / max(prev_c, 0.01)) * 100.0, 2)
+            )
+            turn_yi = (float(q.get("turnover", snap.avg_turnover_20d)) if q else snap.avg_turnover_20d) / 1e8
 
             news_score, has_veto, news_reasons = self.news_funnel.aggregate_symbol_news(
                 sec.symbol, analyzed_news
@@ -361,10 +365,14 @@ class FullMarketSectorAndETFScanner:
             if snap is None:
                 continue
             q = rt_quotes.get(etf.symbol)
-            cur_px = float(q["last"]) if q else snap.latest_price
-            prev_c = float(q["prev_close"]) if q else snap.prev_close
-            pct_chg = float(q["pct_chg"]) if q else round(((cur_px - prev_c) / max(prev_c, 0.001)) * 100.0, 2)
-            turn_yi = (float(q["turnover"]) if q else snap.avg_turnover_20d) / 1e8
+            cur_px = float(q.get("last", snap.latest_price)) if q else snap.latest_price
+            prev_c = float(q.get("prev_close", snap.prev_close)) if q else snap.prev_close
+            pct_chg = (
+                float(q["pct_chg"])
+                if (q and "pct_chg" in q)
+                else round(((cur_px - prev_c) / max(prev_c, 0.001)) * 100.0, 2)
+            )
+            turn_yi = (float(q.get("turnover", snap.avg_turnover_20d)) if q else snap.avg_turnover_20d) / 1e8
 
             alpha_20d = round(snap.ret_20d_pct - bench_20d, 2)
             alpha_score = float(np.clip(55.0 + alpha_20d * 3.8, 15.0, 96.0))

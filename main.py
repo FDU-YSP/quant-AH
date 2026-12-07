@@ -47,6 +47,13 @@ def main() -> None:
     p_us = sub.add_parser("us-scan", help="运行独立美股 (NASDAQ/NYSE + 美股ETF + 中概ADR) 量化扫描模块")
     p_us.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接真实美股实时行情)")
 
+    p_da = sub.add_parser("decision-analytics", help="查看本地持久化决策数仓 (Parquet+DuckDB)、后验胜率与五因子回归分析报告")
+    p_da.add_argument("--scope", type=str, default="ALL", choices=["ALL", "AH", "US"], help="分析范围: ALL / AH / US")
+    p_da.add_argument("--backfill-days", type=int, default=0, help="回溯生成近 N 个历史交易日 PIT 决策样本并回填 T+1/T+3/T+5 收益")
+    p_da.add_argument("--live-only", action="store_true", help="仅统计真实刷新产生的决策快照 (剔除历史PIT回放样本)")
+    p_da.add_argument("--export-csv", type=str, default=None, help="导出分析宽表 CSV 至指定路径")
+    p_da.add_argument("--offline", action="store_true", help="使用离线模拟演练数据")
+
     p_srv = sub.add_parser("serve", help="启动本地交互式架构展示与实时信号 Web 控制台")
     p_srv.add_argument("--host", type=str, default=None)
     p_srv.add_argument("--port", type=int, default=None)
@@ -71,7 +78,10 @@ def main() -> None:
         sigs = orch.run_intraday_scan(
             as_of=now_ts, notify=True, bypass_cooldown=True
         )
-        print(f"✅ 扫描完成：共输出 {len(sigs)} 条高置信度信号。")
+        orch.run_full_market_analysis(
+            as_of=now_ts, trigger_source="cli", persist=True, force_persist=True
+        )
+        print(f"✅ 扫描完成：共输出 {len(sigs)} 条高置信度信号，全市场因子决策快照已持久化至 data/analytics/。")
         return
 
     if args.command == "daily-review":
@@ -100,7 +110,7 @@ def main() -> None:
 
     if args.command == "us-scan":
         orch = QuantWorkflowOrchestrator(settings=settings, prefer_live_data=not args.offline)
-        us_res = orch.run_us_market_analysis(force_refresh=True)
+        us_res = orch.run_us_market_analysis(force_refresh=True, trigger_source="cli")
         ov = us_res.overview
         print("🇺🇸 【Quant-AH · 美股独立量化模块实时扫描报告】")
         print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -119,6 +129,62 @@ def main() -> None:
                 f"{r.tier_cn} ({r.composite_score:.1f}分) | 建议买入 ${r.ideal_buy_price:.2f} | "
                 f"止盈 ${r.sell_target_price:.2f} / 止损 ${r.stop_loss_price:.2f}"
             )
+        print("💾 美股决策因子快照与中概ADR价差已落盘至: data/analytics/*.parquet")
+        return
+
+    if args.command == "decision-analytics":
+        orch = QuantWorkflowOrchestrator(settings=settings, prefer_live_data=not args.offline)
+        if args.backfill_days > 0:
+            bf = orch.backfill_historical_decisions(sample_days=args.backfill_days)
+            print(
+                f"🔄 历史PIT回溯与收益对齐完成: 新增 A+H 批次 {bf['ah_replay_batches_added']} 个 | "
+                f"美股批次 {bf['us_replay_batches_added']} 个 | 已回填收益 {bf['outcomes_reconciled_rows']} 行"
+            )
+        else:
+            orch.decision_store.backfill_outcomes(
+                ah_bars_df=orch.parquet_store.load_bars(),
+                us_bars_df=orch.parquet_store.load_us_bars(),
+            )
+        rep = orch.decision_store.compute_regression_and_review_summary(
+            scope=args.scope, include_replay=not args.live_only
+        )
+        st = rep["storage"]
+        reg = rep["regression"]
+        print("🗄️ 【Quant-AH · 本地决策持久化数仓与多因子回归分析报告】")
+        print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        print(f"• 存储引擎  ：{st['engine']}")
+        print(f"• 数仓目录  ：{st['analytics_dir']} ({st['disk_size_kb']} KB)")
+        print(
+            f"• 累计落盘  ：{st['total_rows']} 条决策记录 | 真实刷新 {st['live_rows']} 条 ({st['live_batches']} 批次) | "
+            f"历史PIT样本 {st['replay_rows']} 条 | 覆盖 {st['covered_dates_count']} 个交易日"
+        )
+        if rep["tier_scorecard"]:
+            print("\n📊 【各决策评级分层复盘表现】")
+            for t in rep["tier_scorecard"]:
+                r1 = f"{t['avg_ret_1d_pct']:+.2f}%" if t["avg_ret_1d_pct"] is not None else "--"
+                r5 = f"{t['avg_ret_5d_pct']:+.2f}%" if t["avg_ret_5d_pct"] is not None else "--"
+                wr = f"{t['directional_win_rate_pct']:.1f}%" if t["directional_win_rate_pct"] is not None else "--"
+                print(
+                    f"  - {t['tier']:<11} 样本 {t['count']:>4} 条 | 均分 {t['avg_score']:>5.1f} | "
+                    f"方向胜率 {wr:>6} | T+1均值 {r1:>7} | T+5均值 {r5:>7}"
+                )
+        print(f"\n📐 【五因子截面 IC 与多元线性回归 ({reg['target_label']})】")
+        print(f"• 结论摘要  ：{reg['model_insight']}")
+        for f in reg.get("factors", []):
+            print(
+                f"  - {f['factor_name']:<32} | RankIC {f['rank_ic']:+.4f} | ICIR {f['ic_ir']:+.2f} | "
+                f"OLS β {f['ols_beta_std']:+.4f} (t={f['t_stat']:+.2f}) | 建议权重 {f['suggested_weight_pct']:>4.1f}% | {f['verdict']}"
+            )
+        if args.export_csv:
+            out_p = Path(args.export_csv)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(
+                orch.decision_store.export_csv_text(
+                    dataset="decisions", scope=args.scope, include_replay=not args.live_only
+                ),
+                encoding="utf-8",
+            )
+            print(f"\n📥 决策因子宽表 CSV 已导出至: {out_p.resolve().as_posix()}")
         return
 
     if args.command == "serve":

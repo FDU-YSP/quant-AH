@@ -214,6 +214,7 @@ const TRADING_HASHES = new Set([
   "#simulator"
 ]);
 const US_HASHES = new Set(["#us-trading", "#us-market", "#us-stocks", "#us-sectors", "#us-etfs", "#us-adr"]);
+const ANALYTICS_HASHES = new Set(["#analytics", "#decision-warehouse", "#regression"]);
 let currentActiveView = "overview";
 let currentTradingSubtab = "sectors";
 let currentUsSubtab = "us-stocks";
@@ -221,6 +222,7 @@ let latestAhSeries = null;
 let latestEquitySeries = null;
 let latestUsEquityCurves = null;
 let latestUsAdrPairs = [];
+let latestAnalyticsSummary = null;
 
 function switchTradingSubtab(subtabName) {
   const valid = new Set(["sectors", "stocks", "etfs", "review", "sandbox"]);
@@ -264,7 +266,13 @@ function switchUsSubtab(subtabName) {
 
 function switchView(viewName, options = {}) {
   const target =
-    viewName === "trading" ? "trading" : viewName === "us-trading" ? "us-trading" : "overview";
+    viewName === "trading"
+      ? "trading"
+      : viewName === "us-trading"
+        ? "us-trading"
+        : viewName === "analytics"
+          ? "analytics"
+          : "overview";
   currentActiveView = target;
 
   document.querySelectorAll(".view-panel").forEach((panel) => {
@@ -294,6 +302,14 @@ function switchView(viewName, options = {}) {
     requestAnimationFrame(() => {
       drawUsEquityChart(latestUsEquityCurves);
       drawUsAdrChart(latestUsAdrPairs);
+    });
+  } else if (target === "analytics") {
+    requestAnimationFrame(() => {
+      if (latestAnalyticsSummary) {
+        drawFactorIcChart(latestAnalyticsSummary.regression);
+        drawTierRetChart(latestAnalyticsSummary.tier_scorecard);
+      }
+      syncAnalyticsWithBackend({ autoBackfillIfEmpty: true });
     });
   }
 }
@@ -650,6 +666,9 @@ window.addEventListener("resize", () => {
   } else if (currentActiveView === "us-trading" && currentUsSubtab === "us-adr") {
     drawUsEquityChart(latestUsEquityCurves);
     drawUsAdrChart(latestUsAdrPairs);
+  } else if (currentActiveView === "analytics" && latestAnalyticsSummary) {
+    drawFactorIcChart(latestAnalyticsSummary.regression);
+    drawTierRetChart(latestAnalyticsSummary.tier_scorecard);
   }
 });
 
@@ -1150,6 +1169,11 @@ document.getElementById("btnRunScan").addEventListener("click", async () => {
       setTimeout(() => (btn.textContent = "⚡ 立即全市场扫描"), 2800);
       return;
     }
+    if (window.location.protocol !== "file:") {
+      btn.textContent = `⚠️ 扫描接口异常 (HTTP ${res.status})，请重试`;
+      setTimeout(() => (btn.textContent = "⚡ 立即全市场扫描"), 3200);
+      return;
+    }
   } catch (_) {}
   btn.textContent = "💡 请运行 python main.py serve 连接实时引擎";
   setTimeout(() => (btn.textContent = "⚡ 立即全市场扫描"), 3000);
@@ -1170,12 +1194,17 @@ if (btnMorningBrief) {
         }
         btnMorningBrief.textContent = "✅ 盘前早报已生成";
         document.getElementById("reviewMarkdownBox").scrollIntoView({ behavior: "smooth" });
-        setTimeout(() => (btnMorningBrief.textContent = "🌅 生成08:45盘前早报"), 2800);
+        setTimeout(() => (btnMorningBrief.textContent = "🌅 08:45盘前早报"), 2800);
+        return;
+      }
+      if (window.location.protocol !== "file:") {
+        btnMorningBrief.textContent = `⚠️ 早报接口异常 (HTTP ${res.status})`;
+        setTimeout(() => (btnMorningBrief.textContent = "🌅 08:45盘前早报"), 3000);
         return;
       }
     } catch (_) {}
     btnMorningBrief.textContent = "💡 请连接后端生成实时早报";
-    setTimeout(() => (btnMorningBrief.textContent = "🌅 生成08:45盘前早报"), 3000);
+    setTimeout(() => (btnMorningBrief.textContent = "🌅 08:45盘前早报"), 3000);
   });
 }
 
@@ -1190,13 +1219,18 @@ document.getElementById("btnRunReview").addEventListener("click", async () => {
       await syncWithBackend();
       btn.textContent = "✅ 复盘已完成并归档";
       document.getElementById("review").scrollIntoView({ behavior: "smooth" });
-      setTimeout(() => (btn.textContent = "📊 触发收盘+30m复盘验证"), 2800);
+      setTimeout(() => (btn.textContent = "📊 收盘+30m复盘验证"), 2800);
+      return;
+    }
+    if (window.location.protocol !== "file:") {
+      btn.textContent = `⚠️ 复盘接口异常 (HTTP ${res.status})`;
+      setTimeout(() => (btn.textContent = "📊 收盘+30m复盘验证"), 3000);
       return;
     }
   } catch (_) {}
   document.getElementById("review").scrollIntoView({ behavior: "smooth" });
   btn.textContent = "📊 已定位至复盘演示台 (连接后端可实时重算)";
-  setTimeout(() => (btn.textContent = "📊 触发收盘+30m复盘验证"), 3000);
+  setTimeout(() => (btn.textContent = "📊 收盘+30m复盘验证"), 3000);
 });
 
 // ==================== 7. INDEPENDENT US EQUITY MODULE (NASDAQ / NYSE / US ETF / ADR) ====================
@@ -1860,15 +1894,488 @@ if (btnRunUsScan) {
         setTimeout(() => (btnRunUsScan.textContent = "⚡ 立即扫描美股全市场"), 2800);
         return;
       }
+      if (window.location.protocol !== "file:") {
+        btnRunUsScan.textContent = `⚠️ 美股扫描异常 (HTTP ${res.status})，请重试`;
+        setTimeout(() => (btnRunUsScan.textContent = "⚡ 立即扫描美股全市场"), 3200);
+        return;
+      }
     } catch (_) {}
     btnRunUsScan.textContent = "💡 请运行 python main.py serve 连接实时引擎";
     setTimeout(() => (btnRunUsScan.textContent = "⚡ 立即扫描美股全市场"), 3000);
   });
 }
 
-// Initialize view based on URL hash (#us-trading, #trading, or #overview) and support browser Back/Forward
+// Initialize view based on URL hash (#analytics, #us-trading, #trading, or #overview) and support browser Back/Forward
+let hasAutoSeededAnalytics = false;
+
+function getAnalyticsFilterParams() {
+  const scopeEl = document.getElementById("anaScopeSelect");
+  const modeEl = document.getElementById("anaReplayModeSelect");
+  const tierEl = document.getElementById("anaTierFilter");
+  const symEl = document.getElementById("anaSymbolSearch");
+  return {
+    scope: scopeEl ? scopeEl.value : "ALL",
+    includeReplay: modeEl ? modeEl.value !== "LIVE_ONLY" : true,
+    tier: tierEl ? tierEl.value : "ALL",
+    symbol: symEl ? symEl.value.trim() : ""
+  };
+}
+
+function formatTriggerSourceBadge(src) {
+  const map = {
+    dashboard_refresh: ["🌐 页面自动落盘", "info"],
+    manual_scan: ["⚡ 手动扫描落盘", "buy"],
+    us_refresh: ["🇺🇸 美股刷新落盘", "info"],
+    us_scan: ["⚡ 美股主动扫描", "buy"],
+    cli: ["💻 命令行扫描", "info"],
+    scheduler: ["⏰ 守护定时扫描", "info"],
+    historical_pit_replay: ["🕰️ 历史PIT校准", "warn"]
+  };
+  const [txt, cls] = map[src] || [src || "snapshot", "info"];
+  return `<span class="tag ${cls}">${txt}</span>`;
+}
+
+function drawFactorIcChart(reg) {
+  const canvas = document.getElementById("canvasFactorIc");
+  if (!canvas) return;
+  const { ctx, width, height } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  const factors = reg && Array.isArray(reg.factors) && reg.factors.length
+    ? reg.factors
+    : [
+        { factor_name: "技术趋势 (S_Tech)", rank_ic: 0.082, ols_beta_std: 0.42 },
+        { factor_name: "资金流向 (S_Flow)", rank_ic: 0.054, ols_beta_std: 0.26 },
+        { factor_name: "AH/超额 (S_Alpha)", rank_ic: 0.068, ols_beta_std: 0.34 },
+        { factor_name: "事件催化 (S_Cat)", rank_ic: 0.041, ols_beta_std: 0.19 },
+        { factor_name: "赛道共振 (S_Sec)", rank_ic: 0.049, ols_beta_std: 0.22 }
+      ];
+
+  const shortNames = ["技术趋势", "资金流向", "AH/超额", "事件催化", "赛道共振"];
+  const vals = factors.map((f) => Number(f.rank_ic || 0) * 100.0);
+  const maxAbs = Math.max(8.0, ...vals.map((v) => Math.abs(v))) * 1.28;
+  const pad = { l: 52, r: 18, t: 26, b: 36 };
+  const pw = width - pad.l - pad.r;
+  const ph = height - pad.t - pad.b;
+  const zeroY = pad.t + ph / 2;
+
+  ctx.strokeStyle = "rgba(148,163,184,0.22)";
+  ctx.beginPath();
+  ctx.moveTo(pad.l, zeroY);
+  ctx.lineTo(width - pad.r, zeroY);
+  ctx.stroke();
+
+  [-maxAbs, -maxAbs / 2, 0, maxAbs / 2, maxAbs].forEach((v, idx) => {
+    const y = pad.t + (ph * (4 - idx)) / 4;
+    ctx.fillStyle = "#64748b";
+    ctx.font = "11px monospace";
+    ctx.fillText((v >= 0 ? "+" : "") + v.toFixed(1) + "%", 2, y + 4);
+  });
+
+  const stepW = pw / factors.length;
+  const barW = Math.min(44, stepW * 0.5);
+  factors.forEach((f, idx) => {
+    const icPct = Number(f.rank_ic || 0) * 100.0;
+    const cx = pad.l + stepW * idx + stepW / 2;
+    const barH = (Math.abs(icPct) / maxAbs) * (ph / 2);
+    const topY = icPct >= 0 ? zeroY - barH : zeroY;
+
+    ctx.fillStyle = icPct >= 0 ? "rgba(244, 63, 94, 0.84)" : "rgba(16, 185, 129, 0.84)";
+    ctx.fillRect(cx - barW / 2, topY, barW, Math.max(3, barH));
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(shortNames[idx] || f.factor_key, cx, height - 11);
+
+    ctx.fillStyle = icPct >= 0 ? "#ff6b7a" : "#34d399";
+    ctx.font = "bold 11px monospace";
+    const lbl = `${icPct >= 0 ? "+" : ""}${icPct.toFixed(1)}%`;
+    ctx.fillText(lbl, cx, icPct >= 0 ? topY - 6 : topY + barH + 13);
+  });
+  ctx.textAlign = "start";
+}
+
+function drawTierRetChart(tiers) {
+  const canvas = document.getElementById("canvasTierRet");
+  if (!canvas) return;
+  const { ctx, width, height } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  const items = Array.isArray(tiers) && tiers.length
+    ? tiers
+    : [
+        { tier: "STRONG_BUY", avg_ret_5d_pct: 2.85 },
+        { tier: "BUY", avg_ret_5d_pct: 1.46 },
+        { tier: "WATCH", avg_ret_5d_pct: 0.35 },
+        { tier: "NEUTRAL", avg_ret_5d_pct: -0.12 },
+        { tier: "SELL", avg_ret_5d_pct: -1.64 }
+      ];
+
+  const getVal = (it) => {
+    if (it.avg_ret_5d_pct !== null && it.avg_ret_5d_pct !== undefined) return Number(it.avg_ret_5d_pct);
+    if (it.avg_ret_1d_pct !== null && it.avg_ret_1d_pct !== undefined) return Number(it.avg_ret_1d_pct);
+    return Number(it.avg_intraday_pct || 0);
+  };
+
+  const vals = items.map(getVal);
+  const maxAbs = Math.max(1.5, ...vals.map((v) => Math.abs(v))) * 1.28;
+  const pad = { l: 50, r: 18, t: 26, b: 36 };
+  const pw = width - pad.l - pad.r;
+  const ph = height - pad.t - pad.b;
+  const zeroY = pad.t + ph / 2;
+
+  ctx.strokeStyle = "rgba(148,163,184,0.22)";
+  ctx.beginPath();
+  ctx.moveTo(pad.l, zeroY);
+  ctx.lineTo(width - pad.r, zeroY);
+  ctx.stroke();
+
+  [-maxAbs, -maxAbs / 2, 0, maxAbs / 2, maxAbs].forEach((v, idx) => {
+    const y = pad.t + (ph * (4 - idx)) / 4;
+    ctx.fillStyle = "#64748b";
+    ctx.font = "11px monospace";
+    ctx.fillText((v >= 0 ? "+" : "") + v.toFixed(2) + "%", 2, y + 4);
+  });
+
+  const stepW = pw / items.length;
+  const barW = Math.min(46, stepW * 0.52);
+  items.forEach((it, idx) => {
+    const val = vals[idx];
+    const cx = pad.l + stepW * idx + stepW / 2;
+    const barH = (Math.abs(val) / maxAbs) * (ph / 2);
+    const topY = val >= 0 ? zeroY - barH : zeroY;
+
+    ctx.fillStyle = val >= 0 ? "rgba(244, 63, 94, 0.84)" : "rgba(16, 185, 129, 0.84)";
+    ctx.fillRect(cx - barW / 2, topY, barW, Math.max(3, barH));
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(it.tier, cx, height - 11);
+
+    ctx.fillStyle = val >= 0 ? "#ff6b7a" : "#34d399";
+    ctx.font = "11px monospace";
+    ctx.fillText(`${val >= 0 ? "+" : ""}${val.toFixed(2)}%`, cx, val >= 0 ? topY - 6 : topY + barH + 13);
+  });
+  ctx.textAlign = "start";
+}
+
+function fmtSignedPct(val, digits = 2) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) {
+    return `<span style="color:var(--text-muted)">待收盘回填</span>`;
+  }
+  const n = Number(val);
+  const cls = n >= 0 ? "pos" : "neg";
+  return `<span class="${cls}">${n >= 0 ? "+" : ""}${n.toFixed(digits)}%</span>`;
+}
+
+function renderAnalyticsSummary(summary) {
+  if (!summary) return;
+  latestAnalyticsSummary = summary;
+  const st = summary.storage || {};
+  const reg = summary.regression || {};
+
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && v !== undefined && v !== null) el.textContent = String(v);
+  };
+  setTxt("anaKpiEngine", st.engine || "Apache Parquet + DuckDB");
+  setTxt("anaKpiDir", st.analytics_dir || "data/analytics");
+  setTxt("anaKpiLatestAh", st.latest_ah_ts || "等待落盘");
+  setTxt("anaKpiLatestUs", st.latest_us_ts || "等待落盘");
+  setTxt("anaKpiDisk", `${Number(st.disk_size_kb || 0).toFixed(1)} KB`);
+
+  setTxt("anaValTotalRows", Number(st.total_rows || 0).toLocaleString());
+  setTxt("anaSubTotalRows", `真实刷新 ${st.live_rows || 0} 条 · 历史PIT ${st.replay_rows || 0} 条`);
+  setTxt("anaValBatches", `${st.total_batches || 0} 批`);
+  setTxt("anaSubBatches", `真实批次 ${st.live_batches || 0} · 覆盖 ${st.covered_dates_count || 0} 个交易日`);
+
+  const icEl = document.getElementById("anaValRankIc");
+  const icSub = document.getElementById("anaSubRankIc");
+  if (icEl) {
+    if (reg.ready) {
+      const icVal = Number(reg.composite_rank_ic || 0);
+      icEl.className = `us-idx-val ${icVal >= 0 ? "pos" : "neg"}`;
+      icEl.textContent = `${icVal >= 0 ? "+" : ""}${icVal.toFixed(4)}`;
+      if (icSub) icSub.textContent = `基于 ${reg.sample_count} 条样本 (${reg.batch_count_used} 批)`;
+    } else {
+      icEl.className = "us-idx-val";
+      icEl.textContent = "--";
+      if (icSub) icSub.textContent = "点击右上角回溯校准即可生成";
+    }
+  }
+
+  setTxt("anaValR2", reg.ready ? `${(Number(reg.r_squared || 0) * 100).toFixed(2)}%` : "--");
+  setTxt("anaSubR2", reg.target_label || "");
+  setTxt("anaModelInsightText", `🗄️ ${reg.model_insight || ""}`);
+  if (st.duckdb_sample_sql) {
+    setTxt("anaDuckdbSqlBox", `SQL直查示例 (DuckDB): ${st.duckdb_sample_sql}`);
+  }
+  if (reg.target_label) {
+    setTxt("anaRegTargetSub", `因变量 y：${reg.target_label} | 自变量 X：五维标准化因子得分 (Z-Score) | 样本数 N = ${reg.sample_count || 0}`);
+  }
+
+  // Factor Regression Table
+  const facBody = document.getElementById("anaFactorTableBody");
+  if (facBody) {
+    const facs = Array.isArray(reg.factors) ? reg.factors : [];
+    facBody.innerHTML = facs.length
+      ? facs
+          .map((f) => {
+            const pIc = Number(f.pearson_ic || 0);
+            const rIc = Number(f.rank_ic || 0);
+            const beta = Number(f.ols_beta_std || 0);
+            const tStat = Number(f.t_stat || 0);
+            return `
+            <tr>
+              <td style="font-weight:700;color:#f8fafc">${f.factor_name}</td>
+              <td><span class="${pIc >= 0 ? "pos" : "neg"}">${pIc >= 0 ? "+" : ""}${pIc.toFixed(4)}</span></td>
+              <td><span class="${rIc >= 0 ? "pos" : "neg"}" style="font-size:0.95rem">${rIc >= 0 ? "+" : ""}${rIc.toFixed(4)}</span></td>
+              <td style="font-family:var(--mono)">${Number(f.ic_ir || 0) >= 0 ? "+" : ""}${Number(f.ic_ir || 0).toFixed(2)}</td>
+              <td><span class="${beta >= 0 ? "pos" : "neg"}">${beta >= 0 ? "+" : ""}${beta.toFixed(4)}</span></td>
+              <td style="font-family:var(--mono);color:${Math.abs(tStat) >= 1.96 ? "#fbbf24" : "#cbd5e1"}">${tStat >= 0 ? "+" : ""}${tStat.toFixed(2)}</td>
+              <td style="font-family:var(--mono)">${Number(f.baseline_weight_pct || 0).toFixed(1)}%</td>
+              <td style="font-family:var(--mono);font-weight:700;color:var(--cyan)">${Number(f.suggested_weight_pct || 0).toFixed(1)}%</td>
+              <td style="font-size:0.8rem">${f.verdict}</td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px">暂无足够跨日后验收益样本，可点击右上角【🔄 回溯PIT样本 & 对齐后验收益】立即完成校准。</td></tr>`;
+  }
+
+  // Tier Monotonicity Table
+  const tierBody = document.getElementById("anaTierTableBody");
+  if (tierBody) {
+    const tiers = Array.isArray(summary.tier_scorecard) ? summary.tier_scorecard : [];
+    tierBody.innerHTML = tiers.length
+      ? tiers
+          .map((t) => {
+            const wr = t.directional_win_rate_pct;
+            const wrHtml = wr !== null && wr !== undefined
+              ? `<span class="${Number(wr) >= 50 ? "pos" : "neg"}">${Number(wr).toFixed(1)}%</span>`
+              : `<span style="color:var(--text-muted)">--</span>`;
+            const fillHtml = t.buy_fill_rate_5d_pct !== null && t.buy_fill_rate_5d_pct !== undefined
+              ? `<span style="font-family:var(--mono);color:#f8fafc">${Number(t.buy_fill_rate_5d_pct).toFixed(1)}%</span>`
+              : `<span style="color:var(--text-muted)">--</span>`;
+            const hitHtml = t.target_hit_rate_5d_pct !== null && t.target_hit_rate_5d_pct !== undefined
+              ? `<span style="color:#fbbf24;font-family:var(--mono)">止盈 ${Number(t.target_hit_rate_5d_pct).toFixed(1)}%</span> / <span class="price-stop">止损 ${Number(t.stop_hit_rate_5d_pct || 0).toFixed(1)}%</span>`
+              : `<span style="color:var(--text-muted)">待对齐</span>`;
+            return `
+            <tr>
+              <td>${getActionBadge(t.tier, t.tier_label)}</td>
+              <td style="font-family:var(--mono)"><strong>${t.count}</strong> 条 <span class="sub-Zone">已核验 ${t.evaluated_count} 条</span></td>
+              <td style="font-family:var(--mono);font-weight:700;color:var(--cyan)">${Number(t.avg_score).toFixed(1)}</td>
+              <td>${wrHtml}</td>
+              <td>${fmtSignedPct(t.avg_ret_1d_pct)}</td>
+              <td>${fmtSignedPct(t.avg_ret_3d_pct)}</td>
+              <td>${fmtSignedPct(t.avg_ret_5d_pct)}</td>
+              <td>${fillHtml}</td>
+              <td>${hitHtml}</td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:18px">正在统计持久化快照数据...</td></tr>`;
+  }
+
+  // Intraday Drift Box
+  const driftBox = document.getElementById("anaDriftBox");
+  const driftBody = document.getElementById("anaDriftTableBody");
+  const drifts = Array.isArray(summary.intraday_drifts) ? summary.intraday_drifts : [];
+  if (driftBox && driftBody) {
+    if (drifts.length) {
+      driftBox.style.display = "block";
+      driftBody.innerHTML = drifts
+        .slice(0, 8)
+        .map((d) => {
+          const sd = Number(d.score_delta || 0);
+          return `
+          <tr>
+            <td class="stock-cell">
+              <div class="stock-title">
+                <span class="stock-name">${d.name}</span>
+                <span class="stock-code">${d.symbol}</span>
+              </div>
+            </td>
+            <td style="font-family:var(--mono)">${d.first_ts} → ${d.last_ts}</td>
+            <td>${getActionBadge(d.tier_first, d.tier_first)} → ${getActionBadge(d.tier_last, d.tier_last)}</td>
+            <td><span class="${sd >= 0 ? "pos" : "neg"}">${d.score_first} → ${d.score_last} (${sd >= 0 ? "+" : ""}${sd.toFixed(2)})</span></td>
+            <td>${fmtSignedPct(d.price_delta_pct)}</td>
+          </tr>`;
+        })
+        .join("");
+    } else {
+      driftBox.style.display = "none";
+    }
+  }
+
+  if (currentActiveView === "analytics") {
+    drawFactorIcChart(reg);
+    drawTierRetChart(summary.tier_scorecard);
+  }
+}
+
+function renderAnalyticsDecisionRows(rows) {
+  const tbody = document.getElementById("anaDecisionsTableBody");
+  if (!tbody) return;
+  if (!Array.isArray(rows) || !rows.length) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:22px">当前筛选条件下暂无持久化决策记录。</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((r) => {
+      const dec = r.asset_type === "ETF" && r.market === "A_SHARE" ? 3 : 2;
+      const ccyPrefix = r.currency === "USD" ? "$" : "";
+      const ccySuffix = r.currency === "USD" ? "" : ` ${r.currency}`;
+      const mfeMae =
+        r.fwd_mfe_5d_pct !== null && r.fwd_mfe_5d_pct !== undefined
+          ? `<span class="sub-Zone">MFE +${Number(r.fwd_mfe_5d_pct).toFixed(1)}% / MAE ${Number(r.fwd_mae_5d_pct || 0).toFixed(1)}%</span>`
+          : "";
+      const hitTags = [];
+      if (r.hit_ideal_buy_5d === true) hitTags.push(`<span class="tag buy">买点成交</span>`);
+      if (r.hit_target_5d === true) hitTags.push(`<span class="tag warn">🎯 触达止盈</span>`);
+      if (r.hit_stop_5d === true) hitTags.push(`<span class="tag sell">🟢 触及止损</span>`);
+      const hitStr = hitTags.length ? hitTags.join(" ") : `<span style="color:var(--text-muted);font-size:0.76rem">持仓观察中</span>`;
+
+      return `
+      <tr>
+        <td>
+          <span style="font-family:var(--mono);font-size:0.8rem;color:#e2e8f0">${r.snapshot_ts}</span>
+          <div style="margin-top:3px">${formatTriggerSourceBadge(r.trigger_source)}</div>
+        </td>
+        <td class="stock-cell">
+          <div class="stock-title">
+            <span class="stock-name">${r.name}</span>
+            <span class="stock-code ${r.market_scope === "US" ? "us-stock-code" : ""}">${r.symbol}</span>
+          </div>
+          <span class="sub-Zone">${r.market} · ${r.sector}</span>
+        </td>
+        <td>${getActionBadge(r.tier, r.tier_cn)}</td>
+        <td>
+          <span style="font-family:var(--mono);font-weight:700">${ccyPrefix}${formatRecPrice(r.current_price, dec)}${ccySuffix}</span>
+          <span class="price-buy" style="display:block;font-size:0.78rem">买价 ${ccyPrefix}${formatRecPrice(r.ideal_buy_price, dec)}</span>
+        </td>
+        <td>
+          <span class="price-sell">🎯 ${ccyPrefix}${formatRecPrice(r.sell_target_price, dec)}</span>
+          <span class="price-stop" style="display:block">🟢 ${ccyPrefix}${formatRecPrice(r.stop_loss_price, dec)}</span>
+        </td>
+        <td>
+          <span style="font-family:var(--mono);font-weight:700;color:var(--cyan)">总分 ${Number(r.composite_score).toFixed(1)}</span>
+          <span class="sub-Zone">技${r.factor_tech_score} / 资${r.factor_flow_score} / 超${r.factor_cross_or_alpha_score} / 催${r.factor_catalyst_score} / 赛${r.factor_sector_score}</span>
+        </td>
+        <td>${fmtSignedPct(r.fwd_ret_1d_pct)}</td>
+        <td>
+          ${fmtSignedPct(r.fwd_ret_5d_pct)}
+          ${mfeMae}
+        </td>
+        <td>${hitStr}</td>
+      </tr>`;
+    })
+    .join("");
+}
+
+async function syncAnalyticsWithBackend(options = {}) {
+  const { scope, includeReplay, tier, symbol } = getAnalyticsFilterParams();
+  try {
+    const qSum = new URLSearchParams({
+      scope,
+      include_replay: includeReplay ? "true" : "false"
+    });
+    const resSum = await fetch(`/api/analytics/summary?${qSum.toString()}`, { cache: "no-store" });
+    if (!resSum.ok) return;
+    let summary = await resSum.json();
+
+    if (
+      options.autoBackfillIfEmpty &&
+      !hasAutoSeededAnalytics &&
+      includeReplay &&
+      (!summary.regression || !summary.regression.ready)
+    ) {
+      hasAutoSeededAnalytics = true;
+      const bfRes = await fetch(`/api/analytics/backfill?days=8&scope=${encodeURIComponent(scope)}`, {
+        method: "POST"
+      });
+      if (bfRes.ok) {
+        const bfJson = await bfRes.json();
+        if (bfJson.summary) summary = bfJson.summary;
+      }
+    }
+
+    renderAnalyticsSummary(summary);
+
+    const qRows = new URLSearchParams({
+      scope,
+      tier,
+      include_replay: includeReplay ? "true" : "false",
+      limit: "100"
+    });
+    if (symbol) qRows.set("symbol", symbol);
+    const resRows = await fetch(`/api/analytics/decisions?${qRows.toString()}`, { cache: "no-store" });
+    if (resRows.ok) {
+      const rows = await resRows.json();
+      renderAnalyticsDecisionRows(rows);
+    }
+  } catch (_) {
+    drawFactorIcChart(null);
+    drawTierRetChart(null);
+  }
+}
+
+["anaScopeSelect", "anaReplayModeSelect", "anaTierFilter"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener("change", () => syncAnalyticsWithBackend());
+  }
+});
+
+const btnRefreshAnalyticsRows = document.getElementById("btnRefreshAnalyticsRows");
+if (btnRefreshAnalyticsRows) {
+  btnRefreshAnalyticsRows.addEventListener("click", () => syncAnalyticsWithBackend());
+}
+const anaSymSearch = document.getElementById("anaSymbolSearch");
+if (anaSymSearch) {
+  anaSymSearch.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") syncAnalyticsWithBackend();
+  });
+}
+
+const btnBackfillAnalytics = document.getElementById("btnBackfillAnalytics");
+if (btnBackfillAnalytics) {
+  btnBackfillAnalytics.addEventListener("click", async () => {
+    const { scope } = getAnalyticsFilterParams();
+    btnBackfillAnalytics.textContent = "⏳ 正在回溯PIT决策样本并对齐后验收益...";
+    try {
+      const res = await fetch(`/api/analytics/backfill?days=10&scope=${encodeURIComponent(scope)}`, {
+        method: "POST"
+      });
+      if (res.ok) {
+        await syncAnalyticsWithBackend();
+        btnBackfillAnalytics.textContent = "✅ 历史样本与后验收益已回填";
+        setTimeout(() => (btnBackfillAnalytics.textContent = "🔄 回溯PIT样本 & 对齐后验收益"), 2600);
+        return;
+      }
+    } catch (_) {}
+    btnBackfillAnalytics.textContent = "💡 请连接实时后端后重试";
+    setTimeout(() => (btnBackfillAnalytics.textContent = "🔄 回溯PIT样本 & 对齐后验收益"), 2800);
+  });
+}
+
+const btnExportAnalyticsCsv = document.getElementById("btnExportAnalyticsCsv");
+if (btnExportAnalyticsCsv) {
+  btnExportAnalyticsCsv.addEventListener("click", () => {
+    const { scope, includeReplay } = getAnalyticsFilterParams();
+    const url = `/api/analytics/export.csv?dataset=decisions&scope=${encodeURIComponent(scope)}&include_replay=${includeReplay ? "true" : "false"}`;
+    window.open(url, "_blank");
+  });
+}
+
 function syncViewFromHash() {
-  if (US_HASHES.has(window.location.hash)) {
+  if (ANALYTICS_HASHES.has(window.location.hash)) {
+    if (currentActiveView !== "analytics") {
+      switchView("analytics", { updateHash: false, scrollTop: false });
+    }
+  } else if (US_HASHES.has(window.location.hash)) {
     if (currentActiveView !== "us-trading") {
       switchView("us-trading", { updateHash: false, scrollTop: false });
     }
@@ -1883,7 +2390,9 @@ function syncViewFromHash() {
   }
 }
 
-if (US_HASHES.has(window.location.hash)) {
+if (ANALYTICS_HASHES.has(window.location.hash)) {
+  switchView("analytics", { updateHash: false, scrollTop: false });
+} else if (US_HASHES.has(window.location.hash)) {
   switchView("us-trading", { updateHash: false, scrollTop: false });
 } else if (TRADING_HASHES.has(window.location.hash)) {
   switchView("trading", { updateHash: false, scrollTop: false });
@@ -1894,3 +2403,4 @@ window.addEventListener("hashchange", syncViewFromHash);
 
 syncWithBackend();
 syncUsMarketWithBackend();
+syncAnalyticsWithBackend();

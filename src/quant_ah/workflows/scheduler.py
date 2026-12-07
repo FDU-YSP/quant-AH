@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from pathlib import Path
 from apscheduler.schedulers.blocking import BlockingScheduler
+import pandas as pd
 
 from quant_ah.analytics.sector_etf import FullMarketScanResult, FullMarketSectorAndETFScanner
 from quant_ah.backtest.engine import BacktestSummary, FeeAwareBacktester
@@ -10,6 +11,7 @@ from quant_ah.core.calendar import TradingCalendar
 from quant_ah.core.config import AppSettings, load_settings
 from quant_ah.core.market_rules import MarketRuleEngine
 from quant_ah.core.models import DailyReviewReport, TradeSignal
+from quant_ah.data.decision_store import DecisionAnalyticsStore
 from quant_ah.data.market_provider import MarketDataProvider
 from quant_ah.data.news_provider import NewsAnnouncementProvider
 from quant_ah.data.storage import MarketParquetStore, StateStore
@@ -36,6 +38,7 @@ class QuantWorkflowOrchestrator:
         db_path: Path | None = None,
         parquet_dir: Path | None = None,
         reports_dir: Path | None = None,
+        analytics_dir: Path | None = None,
     ) -> None:
         self.settings = settings or load_settings()
         self.prefer_live_data = prefer_live_data
@@ -43,6 +46,10 @@ class QuantWorkflowOrchestrator:
         self.rules = MarketRuleEngine(self.settings)
         self.calendar = TradingCalendar(self.settings.scheduler.post_market_delay_minutes)
         self.parquet_store = MarketParquetStore(parquet_dir)
+        resolved_analytics_dir = analytics_dir or (
+            (parquet_dir.parent / "analytics") if parquet_dir is not None else None
+        )
+        self.decision_store = DecisionAnalyticsStore(resolved_analytics_dir)
         self.state_store = StateStore(db_path)
         self.market_provider = MarketDataProvider(self.universe, prefer_live=prefer_live_data)
         self.news_provider = NewsAnnouncementProvider(self.universe, prefer_live=prefer_live_data)
@@ -82,6 +89,9 @@ class QuantWorkflowOrchestrator:
         bars_df=None,
         rt_quotes: dict[str, dict] | None = None,
         as_of: datetime | None = None,
+        trigger_source: str = "dashboard_refresh",
+        persist: bool = True,
+        force_persist: bool = False,
     ) -> FullMarketScanResult:
         now = as_of or datetime.now()
         if bars_df is None or bars_df.empty:
@@ -94,21 +104,73 @@ class QuantWorkflowOrchestrator:
             if rt_quotes is not None
             else (self.market_provider.fetch_realtime_quotes() if self.prefer_live_data else {})
         )
-        return self.market_scanner.analyze_full_market(
+        scan_res = self.market_scanner.analyze_full_market(
             bars_df=bars_df,
             raw_news=raw_news,
             hkd_cny_rate=fx,
             rt_quotes=quotes,
             regime_mult=regime_mult,
         )
+        if persist:
+            data_mode = (
+                self.market_provider.last_data_source
+                if self.prefer_live_data
+                else "OFFLINE_SYNTHETIC"
+            )
+            batch_id = self.decision_store.record_ah_scan(
+                scan_res=scan_res,
+                as_of=now,
+                trigger_source=trigger_source,
+                data_mode=data_mode,
+                fx_hkd_cny=fx,
+                regime_mult=regime_mult,
+                force=force_persist,
+            )
+            if batch_id is not None:
+                live_px_map = {
+                    k: float(v["last"])
+                    for k, v in quotes.items()
+                    if isinstance(v, dict) and v.get("last")
+                }
+                self.decision_store.backfill_outcomes(
+                    ah_bars_df=bars_df,
+                    us_bars_df=self.parquet_store.load_us_bars(),
+                    latest_quotes=live_px_map,
+                )
+        return scan_res
 
     def run_us_market_analysis(
         self,
         as_of: datetime | None = None,
         force_refresh: bool = False,
+        trigger_source: str = "us_refresh",
+        persist: bool = True,
     ) -> USMarketScanResult:
         """Runs the dedicated US Equity (NASDAQ/NYSE + US ETF + China ADR parity) quantitative module."""
-        return self.us_engine.run_analysis(as_of=as_of, force_refresh=force_refresh)
+        now = as_of or datetime.now()
+        us_res = self.us_engine.run_analysis(as_of=now, force_refresh=force_refresh)
+        if not self.us_engine.last_bars_df.empty:
+            self.parquet_store.save_us_bars(self.us_engine.last_bars_df)
+        if persist:
+            src = "us_scan" if (force_refresh and trigger_source == "us_refresh") else trigger_source
+            batch_id = self.decision_store.record_us_scan(
+                us_res=us_res,
+                as_of=now,
+                trigger_source=src,
+                force=force_refresh,
+            )
+            if batch_id is not None:
+                us_px_map = {
+                    k: float(v["last"])
+                    for k, v in self.us_engine.last_quotes.items()
+                    if isinstance(v, dict) and v.get("last")
+                }
+                self.decision_store.backfill_outcomes(
+                    ah_bars_df=self.parquet_store.load_bars(),
+                    us_bars_df=self.parquet_store.load_us_bars(),
+                    latest_quotes=us_px_map,
+                )
+        return us_res
 
     def run_pre_market_brief(
         self, target_date: date | None = None, notify: bool = True
@@ -192,9 +254,132 @@ class QuantWorkflowOrchestrator:
         report = self.review_engine.run_review(
             target_date=d, bars_df=bars_df, force_on_holiday=force_on_holiday
         )
+        # Reconcile all persisted A+H and US decision snapshots with latest EOD/forward bars
+        self.decision_store.backfill_outcomes(
+            ah_bars_df=bars_df,
+            us_bars_df=self.parquet_store.load_us_bars(),
+        )
         if report and notify:
             self.notifier.push_text(report.markdown_text, print_console=True)
         return report
+
+    def backfill_historical_decisions(
+        self,
+        sample_days: int = 10,
+        target_date: date | None = None,
+    ) -> dict:
+        """Replays strict Point-in-Time historical decision snapshots across A+H and US daily bars
+        (with zero lookahead bias) and backfills realized T+1/T+3/T+5 outcomes for regression analysis.
+        """
+        end_d = target_date or date.today()
+        ah_bars = self.parquet_store.load_bars(end_date=end_d)
+        if ah_bars.empty:
+            ah_bars = self.refresh_market_data(end_d)
+
+        us_bars = self.parquet_store.load_us_bars(end_date=end_d)
+        if us_bars.empty:
+            us_bars = self.us_provider.fetch_daily_history(end_date=end_d, lookback_days=90)
+            self.parquet_store.save_us_bars(us_bars)
+
+        ah_batches_added = 0
+        us_batches_added = 0
+
+        if sample_days > 0 and not ah_bars.empty:
+            ah_bars_ts = ah_bars.copy()
+            ah_bars_ts["_d"] = pd.to_datetime(ah_bars_ts["timestamp"]).dt.date
+            ah_dates = sorted(ah_bars_ts["_d"].unique())
+            # Ensure >= 30 prior bars for indicators and >= 5 forward bars for T+5 return realization
+            if len(ah_dates) >= 38:
+                eligible_ah = ah_dates[30:-5]
+                chosen_ah = eligible_ah[-sample_days:]
+                existing_ah = self.decision_store.get_existing_replay_dates("AH")
+                fx = self.market_provider.get_hkd_cny_rate()
+                for hd in chosen_ah:
+                    if hd.isoformat() in existing_ah:
+                        continue
+                    pit_ts = datetime.combine(hd, time(15, 0, 0))
+                    pit_bars = ah_bars_ts[ah_bars_ts["_d"] <= hd].drop(columns=["_d"])
+                    pit_news = self.news_provider.fetch_events_as_of(pit_ts)
+                    scan_pit = self.market_scanner.analyze_full_market(
+                        bars_df=pit_bars,
+                        raw_news=pit_news,
+                        hkd_cny_rate=fx,
+                        rt_quotes={},
+                        regime_mult=1.0,
+                    )
+                    bid = self.decision_store.record_ah_scan(
+                        scan_res=scan_pit,
+                        as_of=pit_ts,
+                        trigger_source="historical_pit_replay",
+                        data_mode="HISTORICAL_PIT_BARS",
+                        fx_hkd_cny=fx,
+                        regime_mult=1.0,
+                        force=True,
+                    )
+                    if bid:
+                        ah_batches_added += 1
+
+        if sample_days > 0 and not us_bars.empty:
+            us_bars_ts = us_bars.copy()
+            us_bars_ts["_d"] = pd.to_datetime(us_bars_ts["timestamp"]).dt.date
+            us_dates = sorted(us_bars_ts["_d"].unique())
+            if len(us_dates) >= 36:
+                eligible_us = us_dates[28:-5]
+                chosen_us = eligible_us[-sample_days:]
+                existing_us = self.decision_store.get_existing_replay_dates("US")
+                ah_hk_bars = pd.DataFrame()
+                if not ah_bars.empty:
+                    ah_hk_bars = ah_bars[ah_bars["symbol"].str.endswith(".HK")].copy()
+                    ah_hk_bars["_d"] = pd.to_datetime(ah_hk_bars["timestamp"]).dt.date
+
+                for hd in chosen_us:
+                    if hd.isoformat() in existing_us:
+                        continue
+                    pit_ts = datetime.combine(hd, time(23, 30, 0))
+                    pit_us_bars = us_bars_ts[us_bars_ts["_d"] <= hd].drop(columns=["_d"])
+                    hk_q_pit: dict[str, dict] = {}
+                    if not ah_hk_bars.empty:
+                        hk_slice = ah_hk_bars[ah_hk_bars["_d"] <= hd]
+                        for h_sym, h_grp in hk_slice.groupby("symbol", sort=False):
+                            last_r = h_grp.iloc[-1]
+                            lc = float(last_r["close"])
+                            pc = float(last_r["prev_close"])
+                            hk_q_pit[str(h_sym)] = {
+                                "last": lc,
+                                "pct_chg": round(((lc - pc) / max(pc, 0.01)) * 100.0, 2),
+                            }
+                    pit_snap = {
+                        "us_quotes": {},
+                        "hk_quotes": hk_q_pit,
+                        "indices": {},
+                        "usd_cny": 7.18,
+                        "usd_hkd": 7.80,
+                    }
+                    us_pit_res = self.us_engine.run_analysis(
+                        as_of=pit_ts,
+                        force_refresh=False,
+                        bars_df=pit_us_bars,
+                        snap_data=pit_snap,
+                    )
+                    us_pit_res.data_mode = "HISTORICAL_PIT_BARS"
+                    bid = self.decision_store.record_us_scan(
+                        us_res=us_pit_res,
+                        as_of=pit_ts,
+                        trigger_source="historical_pit_replay",
+                        force=True,
+                    )
+                    if bid:
+                        us_batches_added += 1
+
+        updated_rows = self.decision_store.backfill_outcomes(
+            ah_bars_df=ah_bars,
+            us_bars_df=us_bars,
+        )
+        return {
+            "ah_replay_batches_added": ah_batches_added,
+            "us_replay_batches_added": us_batches_added,
+            "outcomes_reconciled_rows": updated_rows,
+        }
 
     def run_backtest(self, target_date: date | None = None, holding_days: int = 5) -> BacktestSummary:
         d = target_date or date.today()

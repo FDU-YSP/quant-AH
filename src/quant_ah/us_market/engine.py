@@ -44,21 +44,31 @@ class USQuantEngine:
         self.provider = provider
         self.tech_engine = TechnicalFactorEngine()
         self.torch_scorer = TorchTemporalScorer()
+        self.last_bars_df: pd.DataFrame = pd.DataFrame()
+        self.last_quotes: dict[str, dict] = {}
 
     def run_analysis(
-        self, as_of: datetime | None = None, force_refresh: bool = False
+        self,
+        as_of: datetime | None = None,
+        force_refresh: bool = False,
+        bars_df: pd.DataFrame | None = None,
+        snap_data: dict | None = None,
     ) -> USMarketScanResult:
         now = as_of or datetime.now()
-        snap_data = self.provider.fetch_live_snapshot(force=force_refresh)
-        bars_df = self.provider.fetch_daily_history(
-            end_date=now.date(), lookback_days=90, force=force_refresh
-        )
+        if snap_data is None:
+            snap_data = self.provider.fetch_live_snapshot(force=force_refresh)
+        if bars_df is None:
+            bars_df = self.provider.fetch_daily_history(
+                end_date=now.date(), lookback_days=90, force=force_refresh
+            )
+        self.last_bars_df = bars_df
 
-        rt_quotes: dict[str, dict] = snap_data["us_quotes"]
-        hk_quotes: dict[str, dict] = snap_data["hk_quotes"]
-        indices = snap_data["indices"]
-        usd_cny = float(snap_data["usd_cny"])
-        usd_hkd = float(snap_data["usd_hkd"])
+        rt_quotes: dict[str, dict] = snap_data.get("us_quotes", {})
+        self.last_quotes = rt_quotes
+        hk_quotes: dict[str, dict] = snap_data.get("hk_quotes", {})
+        indices = self.provider._ensure_indices(snap_data.get("indices", {}))
+        usd_cny = float(snap_data.get("usd_cny", 7.18))
+        usd_hkd = float(snap_data.get("usd_hkd", 7.80))
 
         # 1. Precompute technical & institutional dollar-flow snapshots
         tech_map: dict[str, TechnicalSnapshot] = {}

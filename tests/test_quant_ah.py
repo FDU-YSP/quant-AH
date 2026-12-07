@@ -360,6 +360,135 @@ def test_dedicated_us_market_module_and_api(tmp_path: Path) -> None:
     assert r_us_scan.json()["overview"]["stock_count"] == 38
 
 
+def test_decision_persistence_duckdb_backfill_and_regression(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "ana_state.db",
+        parquet_dir=tmp_path / "ana_parquet",
+        reports_dir=tmp_path / "ana_reports",
+        analytics_dir=tmp_path / "ana_warehouse",
+    )
+    t0 = datetime(2026, 11, 27, 10, 15, 0)
+
+    # 1. Initial A+H and US scans automatically persist columnar Parquet snapshots
+    orch.run_full_market_analysis(as_of=t0, trigger_source="dashboard_refresh", persist=True)
+    orch.run_us_market_analysis(as_of=datetime(2026, 11, 27, 23, 0, 0), force_refresh=True)
+
+    assert orch.decision_store.decisions_file.exists()
+    assert orch.decision_store.sectors_file.exists()
+    assert orch.decision_store.adr_file.exists()
+    assert orch.parquet_store.us_bars_file.exists()
+
+    sum_initial = orch.decision_store.compute_regression_and_review_summary()
+    assert sum_initial["storage"]["live_batches"] == 2
+    assert sum_initial["storage"]["live_rows"] >= 120  # ~84 AH + 44 US
+
+    # 2. Smart refresh deduplication: identical passive refresh 15s later is skipped; manual_scan forces new batch
+    orch.run_full_market_analysis(
+        as_of=datetime(2026, 11, 27, 10, 15, 15),
+        trigger_source="dashboard_refresh",
+        persist=True,
+    )
+    assert orch.decision_store.compute_regression_and_review_summary()["storage"]["live_batches"] == 2
+
+    orch.run_full_market_analysis(
+        as_of=datetime(2026, 11, 27, 14, 45, 0),
+        rt_quotes={"688981.SH": {"last": 108.50, "pct_chg": 4.2}},
+        trigger_source="manual_scan",
+        persist=True,
+        force_persist=True,
+    )
+    sum_after_manual = orch.decision_store.compute_regression_and_review_summary()
+    assert sum_after_manual["storage"]["live_batches"] == 3
+    assert len(sum_after_manual["intraday_drifts"]) >= 1
+
+    # 3. DuckDB SQL view integration over local Parquet files
+    con = orch.decision_store.connect_duckdb(orch.parquet_store)
+    try:
+        cnt = con.execute("SELECT COUNT(*) FROM decision_snapshots").fetchone()[0]
+        assert cnt == sum_after_manual["storage"]["total_rows"]
+    finally:
+        con.close()
+
+    # 4. Point-in-Time historical decision replay & T+1/T+3/T+5 forward-return + OLS/RankIC regression
+    bf_res = orch.backfill_historical_decisions(sample_days=6, target_date=date(2026, 11, 27))
+    assert bf_res["ah_replay_batches_added"] >= 4
+    assert bf_res["us_replay_batches_added"] >= 4
+    assert bf_res["outcomes_reconciled_rows"] >= 400
+
+    sum_reg = orch.decision_store.compute_regression_and_review_summary(scope="ALL", include_replay=True)
+    assert sum_reg["regression"]["ready"] is True
+    assert sum_reg["regression"]["target_col"] == "fwd_ret_5d_pct"
+    assert sum_reg["regression"]["sample_count"] >= 400
+    assert len(sum_reg["regression"]["factors"]) == 5
+    assert len(sum_reg["tier_scorecard"]) >= 3
+
+    # 5. FastAPI Analytics Endpoints & UTF-8 CSV Export
+    client = TestClient(create_app(orch))
+    r_sum = client.get("/api/analytics/summary?scope=ALL&include_replay=true")
+    assert r_sum.status_code == 200
+    assert r_sum.json()["regression"]["ready"] is True
+
+    r_rows = client.get("/api/analytics/decisions?scope=US&tier=ACTIONABLE_BUY&limit=20")
+    assert r_rows.status_code == 200
+    rows_json = r_rows.json()
+    assert len(rows_json) >= 1
+    assert all(r["market_scope"] == "US" for r in rows_json)
+
+    r_csv = client.get("/api/analytics/export.csv?dataset=decisions&scope=ALL")
+    assert r_csv.status_code == 200
+    assert "snapshot_id,batch_id,snapshot_ts" in r_csv.text
+    assert "fwd_ret_5d_pct" in r_csv.text
+
+
+def test_parquet_store_concurrent_write_and_corruption_recovery(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    import pandas as pd
+    from quant_ah.data.storage import MarketParquetStore
+
+    store = MarketParquetStore(parquet_dir=tmp_path / "parquet_guard")
+
+    # 1. Self-heal from corrupted Parquet file on both load and save
+    store.bars_file.write_bytes(b"corrupted-not-a-parquet-file")
+    assert store.load_bars().empty
+    assert not store.bars_file.exists()
+
+    store.bars_file.write_bytes(b"corrupted-again")
+    sample_df = pd.DataFrame(
+        [
+            {
+                "symbol": "600036.SH",
+                "timestamp": "2026-11-27",
+                "open": 42.0,
+                "high": 42.8,
+                "low": 41.8,
+                "close": 42.5,
+                "prev_close": 42.0,
+                "volume": 1000000.0,
+                "turnover": 42500000.0,
+            }
+        ]
+    )
+    store.save_bars(sample_df)
+    loaded = store.load_bars()
+    assert len(loaded) == 1
+    assert loaded.iloc[0]["symbol"] == "600036.SH"
+
+    # 2. Thread-safe concurrent writes and reads without Thrift corruption
+    def _worker(idx: int) -> int:
+        df_i = sample_df.copy()
+        df_i["symbol"] = f"6000{idx:02d}.SH"
+        store.save_bars(df_i)
+        return len(store.load_bars())
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        counts = list(pool.map(_worker, range(16)))
+    assert all(c >= 1 for c in counts)
+    assert len(store.load_bars()) == 17
+
+
+
+
 
 
 

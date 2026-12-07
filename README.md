@@ -4,10 +4,11 @@
 
 ## 1. 核心架构与设计文档
 - 完整系统架构设计书：[`DESIGN.md`](./DESIGN.md)
-- 三工作台动态交互控制台：[`web/index.html`](./web/index.html)
-  - 界面一：`🏛️ 系统架构与介绍`（动态 SVG 架构、跨市场日历、微观规则对比）
-  - 界面二：`📈 A+H 策略与信号台`（内设 **🧭 12大板块轮动总览**、**🎯 A+H个股买卖推荐与精确买卖价**、**📊 A股场内ETF量化推荐 (`0.001`精度/免印花税/跨境T+0)**、**📈 复盘验证**、**🎛️ 沙盘**）
-  - 界面三：`🇺🇸 美股独立量化模块`（独立包 `src/quant_ah/us_market/`，内设 **🎯 38只美股美元买卖决策**、**🧭 美股8大赛道景气热度**、**📊 6只美股核心ETF (`SPY`/`QQQ`/`SOXX`/`XLK`/`XLF`/`KWEB`)**、**🌏 中概ADR↔港股套利比价 & 20日净值曲线**）
+- 四工作台动态交互控制台：[`web/index.html`](./web/index.html)
+  - 界面一：`🏛️ 系统架构`（动态 SVG 架构、跨市场日历、微观规则对比）
+  - 界面二：`📈 A+H 信号台`（内设 **🧭 12大板块轮动总览**、**🎯 A+H个股买卖推荐与精确买卖价**、**📊 A股场内ETF量化推荐 (`0.001`精度/免印花税/跨境T+0)**、**📈 复盘验证**、**🎛️ 沙盘**）
+  - 界面三：`🇺🇸 美股独立模块`（独立包 `src/quant_ah/us_market/`，内设 **🎯 38只美股美元买卖决策**、**🧭 美股8大赛道景气热度**、**📊 6只美股核心ETF (`SPY`/`QQQ`/`SOXX`/`XLK`/`XLF`/`KWEB`)**、**🌏 中概ADR↔港股套利比价 & 20日净值曲线**）
+  - 界面四：`🗄️ 决策数仓与回归`（基于 **Apache Parquet + DuckDB** 的本地分析型列式数仓 `data/analytics/*.parquet`，每次刷新自动落盘全市场因子宽表，支持 **T+1/T+3/T+5 后验收益回填、盘中评级异动追踪、五因子截面 RankIC/OLS 多元线性回归检验与一键 CSV 导出**）
 
 ## 2. 环境与依赖（Conda: `d2l`）
 ```bash
@@ -37,7 +38,10 @@ conda run -n d2l python main.py backtest --days 5
 # 7) 独立运行美股 (NASDAQ/NYSE + 美股ETF + 中概ADR↔港股比价) 实时量化扫描
 conda run -n d2l python main.py us-scan
 
-# 8) 启动按 A/H 交易日历定时运行的守护进程（08:45早报 + 盘中轮询 + 收盘+30m自动复盘）
+# 8) 查看本地持久化决策数仓 (Parquet+DuckDB)、回溯历史PIT样本并输出五因子回归检验报告 / 导出CSV
+conda run -n d2l python main.py decision-analytics --backfill-days 10 --export-csv data/analytics/decisions_export.csv
+
+# 9) 启动按 A/H 交易日历定时运行的守护进程（08:45早报 + 盘中轮询 + 收盘+30m自动复盘）
 conda run -n d2l python main.py live-monitor
 ```
 

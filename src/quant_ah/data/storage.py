@@ -4,6 +4,8 @@ import json
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
+import threading
+import uuid
 import duckdb
 import pandas as pd
 
@@ -27,39 +29,71 @@ class MarketParquetStore:
         self.parquet_dir = parquet_dir or (DATA_DIR / "parquet")
         self.parquet_dir.mkdir(parents=True, exist_ok=True)
         self.bars_file = self.parquet_dir / "daily_bars.parquet"
+        self.us_bars_file = self.parquet_dir / "us_daily_bars.parquet"
+        self._lock = threading.RLock()
 
-    def save_bars(self, df: pd.DataFrame) -> None:
+    def _atomic_save_bars(self, df: pd.DataFrame, target_file: Path) -> None:
         if df.empty:
             return
         df_out = df.copy()
         df_out["timestamp"] = pd.to_datetime(df_out["timestamp"])
-        if self.bars_file.exists():
-            existing = pd.read_parquet(self.bars_file)
-            combined = pd.concat([existing, df_out], ignore_index=True)
-            combined = combined.drop_duplicates(subset=["symbol", "timestamp"], keep="last")
-            combined = combined.sort_values(["symbol", "timestamp"]).reset_index(drop=True)
-            combined.to_parquet(self.bars_file, index=False)
-        else:
-            df_out.sort_values(["symbol", "timestamp"]).to_parquet(self.bars_file, index=False)
+        with self._lock:
+            existing: pd.DataFrame | None = None
+            if target_file.exists():
+                try:
+                    existing = pd.read_parquet(target_file)
+                except Exception:
+                    target_file.unlink(missing_ok=True)
+            if existing is not None and not existing.empty:
+                combined = pd.concat([existing, df_out], ignore_index=True)
+                combined = combined.drop_duplicates(subset=["symbol", "timestamp"], keep="last")
+                combined = combined.sort_values(["symbol", "timestamp"]).reset_index(drop=True)
+            else:
+                combined = df_out.sort_values(["symbol", "timestamp"]).reset_index(drop=True)
+            tmp_file = target_file.with_name(f".{target_file.stem}.{uuid.uuid4().hex[:8]}.tmp.parquet")
+            try:
+                combined.to_parquet(tmp_file, index=False)
+                tmp_file.replace(target_file)
+            except Exception:
+                tmp_file.unlink(missing_ok=True)
+                raise
+
+    def _load_bars_from_file(
+        self, target_file: Path, symbol: str | None = None, end_date: date | None = None
+    ) -> pd.DataFrame:
+        with self._lock:
+            if not target_file.exists():
+                return pd.DataFrame()
+            con = duckdb.connect(":memory:")
+            try:
+                clauses = []
+                params: list[object] = [target_file.as_posix()]
+                if symbol:
+                    clauses.append("symbol = ?")
+                    params.append(symbol)
+                if end_date:
+                    clauses.append("CAST(timestamp AS DATE) <= ?")
+                    params.append(end_date.isoformat())
+                where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+                query = f"SELECT * FROM read_parquet(?) {where_sql} ORDER BY symbol, timestamp"
+                return con.execute(query, params).df()
+            except Exception:
+                target_file.unlink(missing_ok=True)
+                return pd.DataFrame()
+            finally:
+                con.close()
+
+    def save_bars(self, df: pd.DataFrame) -> None:
+        self._atomic_save_bars(df, self.bars_file)
 
     def load_bars(self, symbol: str | None = None, end_date: date | None = None) -> pd.DataFrame:
-        if not self.bars_file.exists():
-            return pd.DataFrame()
-        con = duckdb.connect(":memory:")
-        try:
-            clauses = []
-            params: list[object] = [self.bars_file.as_posix()]
-            if symbol:
-                clauses.append("symbol = ?")
-                params.append(symbol)
-            if end_date:
-                clauses.append("CAST(timestamp AS DATE) <= ?")
-                params.append(end_date.isoformat())
-            where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-            query = f"SELECT * FROM read_parquet(?) {where_sql} ORDER BY symbol, timestamp"
-            return con.execute(query, params).df()
-        finally:
-            con.close()
+        return self._load_bars_from_file(self.bars_file, symbol=symbol, end_date=end_date)
+
+    def save_us_bars(self, df: pd.DataFrame) -> None:
+        self._atomic_save_bars(df, self.us_bars_file)
+
+    def load_us_bars(self, symbol: str | None = None, end_date: date | None = None) -> pd.DataFrame:
+        return self._load_bars_from_file(self.us_bars_file, symbol=symbol, end_date=end_date)
 
 
 class StateStore:
@@ -71,7 +105,7 @@ class StateStore:
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
         return conn
 

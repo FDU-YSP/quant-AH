@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quant-AH | A股 + 港股H股 + 美股独立量化分析与自动复盘系统</title>
-  <link rel="stylesheet" href="styles.css?v=5.0" />
+  <title>Quant-AH | A股 + 港股H股 + 美股独立量化分析与决策持久化复盘系统</title>
+  <link rel="stylesheet" href="styles.css?v=6.1" />
 </head>
 <body>
   <div class="grid-backdrop"></div>
@@ -20,16 +20,19 @@
         </div>
       </div>
 
-      <!-- Primary Three-View Switcher (System Intro / A+H Workspace / Independent US Stock Module) -->
+      <!-- Primary Four-View Switcher (System Intro / A+H Workspace / US Stock Module / Decision Analytics Warehouse) -->
       <div class="view-switcher" role="tablist" aria-label="界面切换">
         <button type="button" class="view-tab active" data-switch-view="overview" role="tab" aria-selected="true">
-          🏛️ 系统架构与介绍
+          🏛️ 系统架构
         </button>
         <button type="button" class="view-tab" data-switch-view="trading" role="tab" aria-selected="false">
-          📈 A+H 策略与信号台
+          📈 A+H 信号台
         </button>
         <button type="button" class="view-tab us-tab" data-switch-view="us-trading" role="tab" aria-selected="false">
-          🇺🇸 美股独立量化模块
+          🇺🇸 美股独立模块
+        </button>
+        <button type="button" class="view-tab analytics-tab" data-switch-view="analytics" role="tab" aria-selected="false">
+          🗄️ 决策数仓与回归
         </button>
       </div>
 
@@ -816,8 +819,199 @@
         </section>
       </div>
     </main>
+
+    <!-- ==================== VIEW 4: PERSISTENT DECISION WAREHOUSE & FACTOR REGRESSION ==================== -->
+    <main id="view-analytics" class="view-panel">
+      <section class="trading-command-bar analytics-command-bar">
+        <div class="trading-cmd-left">
+          <div class="trading-cmd-title">🗄️ 本地决策持久化数仓 (Parquet + DuckDB) · 后验复盘与五因子回归校准台</div>
+          <div class="trading-kpi-strip">
+            <span class="mini-kpi">存储引擎：<strong id="anaKpiEngine">Apache Parquet + DuckDB</strong></span>
+            <span class="mini-kpi">本地目录：<strong id="anaKpiDir">data/analytics/*.parquet</strong></span>
+            <span class="mini-kpi">最新A+H落盘：<strong id="anaKpiLatestAh">--</strong></span>
+            <span class="mini-kpi">最新美股落盘：<strong id="anaKpiLatestUs">--</strong></span>
+            <span class="mini-kpi">磁盘占用：<strong id="anaKpiDisk">0.0 KB</strong></span>
+          </div>
+        </div>
+        <div class="action-row">
+          <select id="anaScopeSelect" class="sector-select" aria-label="回归市场范围">
+            <option value="ALL">🌐 全市场联合分析 (A+H + 美股)</option>
+            <option value="AH">📈 仅 A股 + 港股H股 + A股ETF</option>
+            <option value="US">🇺🇸 仅 美股个股 + 美股ETF</option>
+          </select>
+          <select id="anaReplayModeSelect" class="sector-select" aria-label="样本集模式">
+            <option value="ALL">📊 真实刷新 + 历史PIT校准样本</option>
+            <option value="LIVE_ONLY">⚡ 仅看真实刷新落盘快照</option>
+          </select>
+          <button type="button" id="btnBackfillAnalytics" class="btn analytics-primary">🔄 回溯PIT样本 &amp; 对齐后验收益</button>
+          <button type="button" id="btnExportAnalyticsCsv" class="btn">📥 导出因子宽表 CSV</button>
+        </div>
+      </section>
+
+      <!-- 4 Warehouse & Regression Summary KPIs -->
+      <div class="us-index-grid" style="margin-top:14px">
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>累计持久化决策快照</span><span class="us-idx-code">PARQUET</span></div>
+          <div class="us-idx-val" id="anaValTotalRows">0</div>
+          <div class="us-idx-chg" id="anaSubTotalRows" style="color:var(--text-muted)">真实刷新 0 条 · 历史PIT 0 条</div>
+        </div>
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>快照批次数 / 交易日数</span><span class="us-idx-code">BATCHES</span></div>
+          <div class="us-idx-val" id="anaValBatches">0 批</div>
+          <div class="us-idx-chg" id="anaSubBatches" style="color:var(--text-muted)">覆盖 0 个交易日</div>
+        </div>
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>综合评分截面 RankIC</span><span class="us-idx-code">RANK IC</span></div>
+          <div class="us-idx-val" id="anaValRankIc">--</div>
+          <div class="us-idx-chg" id="anaSubRankIc" style="color:var(--text-muted)">正向预测能力检验</div>
+        </div>
+        <div class="us-index-card">
+          <div class="us-idx-head"><span>多元线性回归拟合度 R²</span><span class="us-idx-code">OLS R²</span></div>
+          <div class="us-idx-val" id="anaValR2">--</div>
+          <div class="us-idx-chg" id="anaSubR2" style="color:var(--text-muted)">等待加载回归样本</div>
+        </div>
+      </div>
+
+      <!-- Model Insight & Direct DuckDB / Pandas Local Usage Banner -->
+      <div class="exec-banner" style="margin-top:14px">
+        <div class="exec-summary-line" id="anaModelInsightText">正在读取 data/analytics/decision_snapshots.parquet 持久化决策因子库并计算截面 RankIC 与 OLS 回归系数...</div>
+        <div class="analytics-code-box" id="anaDuckdbSqlBox">
+          DuckDB / Pandas 直接分析示例: pd.read_parquet("data/analytics/decision_snapshots.parquet")
+        </div>
+      </div>
+
+      <!-- Dual Regression & Tier Monotonicity Charts -->
+      <section class="section" style="padding-top:16px">
+        <div class="dual-charts">
+          <div class="chart-card">
+            <h3>📐 五因子截面 RankIC 与多元回归标准化系数 (OLS β)</h3>
+            <p>红色代表正 Alpha 预测贡献，绿色代表反向衰减；对比各子因子对真实后验收益的独立解释力</p>
+            <canvas id="canvasFactorIc"></canvas>
+          </div>
+          <div class="chart-card">
+            <h3>📊 决策评级分层后验收益单调性验证 (STRONG_BUY → SELL)</h3>
+            <p>检验高评级买入组相对观望/卖出组是否具备显著正超额收益（红涨绿跌）</p>
+            <canvas id="canvasTierRet"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Table 1: 5-Factor IC / RankIC / OLS Multivariate Regression Table -->
+      <section class="section" style="padding-top:8px">
+        <div class="section-header">
+          <div>
+            <div class="section-title">📐 五因子预测效力 (Pearson IC / RankIC / ICIR) 与多元标准化回归检验表</div>
+            <div class="section-sub" id="anaRegTargetSub">因变量 y：T+5 真实前瞻收益率 (%) | 自变量 X：五维标准化因子得分 (Z-Score)</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>量化因子名称 (X)</th>
+                <th>Pearson IC</th>
+                <th>截面 RankIC</th>
+                <th>ICIR 稳健比</th>
+                <th>OLS 标准化系数 (β)</th>
+                <th>t-Stat 显著性</th>
+                <th>当前基准权重</th>
+                <th>回归建议权重</th>
+                <th>因子有效性诊断建议</th>
+              </tr>
+            </thead>
+            <tbody id="anaFactorTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Table 2: Tier Monotonicity & Limit-Order Fill / Target / Stop Hit-Rate Table -->
+      <section class="section" style="padding-top:8px">
+        <div class="section-header">
+          <div>
+            <div class="section-title">🎯 各决策评级后验胜率、T+1/T+3/T+5 收益与买卖点位触达率复盘表</div>
+            <div class="section-sub">自动对齐日线 K 线最高/最低/收盘价，统计「建议买入价成交率」「止盈目标触达率」与「止损触发率」</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>决策评级 (Tier)</th>
+                <th>样本条数 (已核验)</th>
+                <th>综合均分</th>
+                <th>方向胜率</th>
+                <th>T+1 平均收益</th>
+                <th>T+3 平均收益</th>
+                <th>T+5 平均收益</th>
+                <th>5日建议买入成交率</th>
+                <th>5日止盈触达 / 止损触发</th>
+              </tr>
+            </thead>
+            <tbody id="anaTierTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Table 3: Intraday Refresh Drift & Persisted Snapshot Explorer -->
+      <section class="section" style="padding-top:8px">
+        <div class="section-header">
+          <div>
+            <div class="section-title">🔎 持久化决策因子宽表明细检索 &amp; 盘中刷新变化追踪</div>
+            <div class="section-sub">每次刷新页面或手动扫描均以原子列式 Parquet 落盘（智能过滤60秒内无价格/评级变化的重复请求）</div>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="anaSymbolSearch" class="search-input" placeholder="输入代码或名称检索 (如 NVDA / 00981 / 茅台)" />
+            <select id="anaTierFilter" class="sector-select" aria-label="评级筛选">
+              <option value="ALL">全部评级快照</option>
+              <option value="ACTIONABLE_BUY">🔥 强烈买入 + 推荐买入</option>
+              <option value="STRONG_BUY">🔥 仅看强烈推荐买入</option>
+              <option value="WATCH">👀 重点关注跟踪</option>
+              <option value="ACTIONABLE_SELL">🟢 建议卖出 / 减仓</option>
+            </select>
+            <button type="button" id="btnRefreshAnalyticsRows" class="btn">🔎 检索快照</button>
+          </div>
+        </div>
+
+        <div id="anaDriftBox" style="margin-bottom:14px;display:none">
+          <div style="font-size:0.84rem;font-weight:700;color:#fbbf24;margin-bottom:8px">⚡ 最新交易日跨批次刷新评级/评分异动追踪：</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>标的代码 / 名称</th>
+                  <th>首次刷新 → 最新刷新</th>
+                  <th>评级变化</th>
+                  <th>综合分变化 (ΔScore)</th>
+                  <th>期间价格漂移</th>
+                </tr>
+              </thead>
+              <tbody id="anaDriftTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>落盘时间 / 来源</th>
+                <th>标的代码 / 名称</th>
+                <th>决策评级</th>
+                <th>决策时现价 / 建议买价</th>
+                <th>🎯 止盈价 / 🟢 止损价</th>
+                <th>综合分 &amp; 五维因子拆解 (技/资/超/催/赛)</th>
+                <th>T+1 后验</th>
+                <th>T+5 后验 (MFE / MAE)</th>
+                <th>5日点位触达验证</th>
+              </tr>
+            </thead>
+            <tbody id="anaDecisionsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
   </div>
 
-  <script src="app.js?v=5.0"></script>
+  <script src="app.js?v=6.1"></script>
 </body>
 </html>
