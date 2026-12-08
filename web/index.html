@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quant-AH | A股 + 港股H股 + 美股独立量化分析与决策持久化复盘系统</title>
-  <link rel="stylesheet" href="styles.css?v=6.3" />
+  <link rel="stylesheet" href="styles.css?v=6.4" />
 </head>
 <body>
   <div class="grid-backdrop"></div>
@@ -498,6 +498,10 @@
               <div class="section-title">🛡️ 当日买卖信号追踪与盘后自动复盘验证台 (Close + 30min Audit)</div>
               <div class="section-sub">自动回放当日所有发出信号的最新浮盈、MFE/MAE 日内择时偏离与止损避险贡献度，绝不“只喊买不验真”</div>
             </div>
+            <div class="action-row">
+              <button type="button" id="btnToggleAuditTable" class="btn btn-sm">↕️ 展开完整审计表</button>
+              <button type="button" id="btnJumpReviewReader" class="btn primary btn-sm">📄 直达下方复盘全文 ↓</button>
+            </div>
           </div>
 
           <div class="stepper" id="reviewStepper">
@@ -533,7 +537,7 @@
             </div>
           </div>
 
-          <div class="table-wrap">
+          <div class="table-wrap audit-table-wrap" id="auditTableWrap">
             <table>
               <thead>
                 <tr>
@@ -550,7 +554,37 @@
             </table>
           </div>
 
-          <div class="live-review-md" id="reviewMarkdownBox"></div>
+          <!-- Spacious Full-Featured Review & Morning Brief Reader -->
+          <div class="review-reader-shell" id="reviewReaderShell">
+            <div class="review-reader-toolbar">
+              <div class="review-reader-title-group">
+                <span class="review-reader-title">📑 复盘与早报深度阅读窗</span>
+                <span class="review-reader-meta" id="reviewLineCountBadge">全文展开阅读</span>
+              </div>
+
+              <div class="review-reader-controls">
+                <div class="review-search-box">
+                  <input type="search" id="reviewSearchInput" placeholder="🔍 检索代码/名称/结论 (如 01347、茅台、逼近止损)..." aria-label="检索复盘内容" />
+                </div>
+
+                <div class="review-btn-group" role="group" aria-label="阅读窗口模式">
+                  <button type="button" class="rev-tool-btn active" data-rev-mode="expanded" title="取消高度限制，整页自然完整展开">📖 全文展开</button>
+                  <button type="button" class="rev-tool-btn" data-rev-mode="tall" title="切换为 82vh 超高独立滚动窗（支持拖拽右下角调高）">🪟 82vh大窗</button>
+                  <button type="button" class="rev-tool-btn" id="btnRevFullscreen" title="全屏宽幅沉浸式阅读 (按 Esc 可退出)">🖥️ 全屏阅读</button>
+                </div>
+
+                <div class="review-btn-group" role="group" aria-label="字号与复制">
+                  <button type="button" class="rev-tool-btn" id="btnRevFontDec" title="缩小字号">A-</button>
+                  <button type="button" class="rev-tool-btn" id="btnRevFontInc" title="放大字号">A+</button>
+                  <button type="button" class="rev-tool-btn" id="btnRevCopy" title="一键复制当前复盘全文">📋 复制</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="review-chapter-tabs" id="reviewChapterTabs" role="tablist" aria-label="复盘报告章节筛选"></div>
+
+            <div class="live-review-md mode-expanded" id="reviewMarkdownBox"></div>
+          </div>
         </section>
       </div>
 
@@ -1021,6 +1055,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=6.1"></script>
+  <script src="app.js?v=6.2"></script>
 </body>
 </html>

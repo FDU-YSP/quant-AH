@@ -1053,7 +1053,308 @@ function renderAuditTable(rows) {
 }
 
 renderAuditTable(DEFAULT_AUDITS);
-document.getElementById("reviewMarkdownBox").textContent = DEFAULT_REVIEW_MD;
+
+// ==================== 5b. SPACIOUS REVIEW & MORNING BRIEF READER ====================
+let currentReviewRawText = DEFAULT_REVIEW_MD;
+let activeReviewChapter = "ALL";
+let reviewSearchQuery = "";
+let reviewFontRem = 0.92;
+const collapsedChapterSet = new Set();
+
+function escapeRevHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function escapeRegExp(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function decorateReviewSegment(seg) {
+  let s = escapeRevHtml(seg);
+  s = s.replace(/(⚠️[^\n<]*)/g, '<span class="rev-hl-warn">$1</span>');
+  s = s.replace(/(🔴\[[^\]]+\]|浮盈 \+[0-9.]+%|🔥[^\n<]*)/g, '<span class="rev-hl-buy">$1</span>');
+  s = s.replace(/(🟢\[[^\]]+\]|🛡️ 排雷\/止损有效[^\n<]*|浮盈 -[0-9.]+%)/g, '<span class="rev-hl-sell">$1</span>');
+  return s;
+}
+
+function formatReviewBlock(text, query) {
+  if (!query) {
+    return decorateReviewSegment(text);
+  }
+  const re = new RegExp(`(${escapeRegExp(query)})`, "gi");
+  const parts = String(text || "").split(re);
+  return parts
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? `<mark class="rev-mark">${escapeRevHtml(part)}</mark>`
+        : decorateReviewSegment(part)
+    )
+    .join("");
+}
+
+function parseReviewDocument(rawText) {
+  const lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
+  const chapterHeadingRe = /^(?:[^\w\s]+\s*)?[一二三四五六七八九十]+、|^#{1,3}\s+/;
+  const dividerRe = /^[━─═\-]{8,}$/;
+
+  const headerLines = [];
+  const chapters = [];
+  let current = null;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (dividerRe.test(trimmed)) continue;
+
+    if (chapterHeadingRe.test(trimmed)) {
+      current = {
+        id: String(chapters.length),
+        title: trimmed.replace(/^#{1,3}\s+/, ""),
+        lines: []
+      };
+      chapters.push(current);
+    } else if (current) {
+      current.lines.push(rawLine);
+    } else if (trimmed.length > 0 || headerLines.length > 0) {
+      headerLines.push(rawLine);
+    }
+  }
+
+  return {
+    headerLines: headerLines.filter((l, idx, arr) => !(idx === arr.length - 1 && !l.trim())),
+    chapters,
+    totalLines: lines.length
+  };
+}
+
+function filterChapterLinesWithContext(lines, query) {
+  if (!query) {
+    return lines.join("\n").trim();
+  }
+  const qLower = query.toLowerCase();
+  const keepIdx = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].toLowerCase().includes(qLower)) {
+      keepIdx.add(i);
+      // Keep paired parent/child item lines together (e.g. numbered stock line + indented MFE/MAE bullet)
+      if (/^\s+[•└├]/.test(lines[i]) && i > 0) {
+        keepIdx.add(i - 1);
+      }
+      if (/^\d+\.\s/.test(lines[i].trim()) && i + 1 < lines.length && /^\s+[•└├]/.test(lines[i + 1])) {
+        keepIdx.add(i + 1);
+      }
+    }
+  }
+  return lines
+    .filter((_, idx) => keepIdx.has(idx))
+    .join("\n")
+    .trim();
+}
+
+function renderReviewReader() {
+  const box = document.getElementById("reviewMarkdownBox");
+  if (!box) return;
+  box.style.fontSize = `${reviewFontRem.toFixed(2)}rem`;
+
+  const parsed = parseReviewDocument(currentReviewRawText);
+  const badge = document.getElementById("reviewLineCountBadge");
+  if (badge) {
+    badge.textContent =
+      parsed.chapters.length > 0
+        ? `共 ${parsed.chapters.length} 大章节 · ${parsed.totalLines} 行`
+        : `共 ${parsed.totalLines} 行`;
+  }
+
+  // Render chapter tabs
+  const tabsEl = document.getElementById("reviewChapterTabs");
+  if (tabsEl) {
+    if (parsed.chapters.length <= 1) {
+      tabsEl.innerHTML = "";
+    } else {
+      const validIds = new Set(parsed.chapters.map((c) => c.id));
+      if (activeReviewChapter !== "ALL" && !validIds.has(activeReviewChapter)) {
+        activeReviewChapter = "ALL";
+      }
+      const pills = [
+        `<button type="button" class="rev-chapter-pill ${activeReviewChapter === "ALL" ? "active" : ""}" data-rev-chap="ALL">📚 全部章节 (${parsed.chapters.length})</button>`
+      ];
+      parsed.chapters.forEach((ch) => {
+        const shortLabel = ch.title.split("(")[0].trim().slice(0, 22);
+        const nonEmptyCount = ch.lines.filter((l) => l.trim().length > 0).length;
+        pills.push(
+          `<button type="button" class="rev-chapter-pill ${activeReviewChapter === ch.id ? "active" : ""}" data-rev-chap="${ch.id}" title="${escapeRevHtml(ch.title)}">${escapeRevHtml(shortLabel)} (${nonEmptyCount})</button>`
+        );
+      });
+      tabsEl.innerHTML = pills.join("");
+      tabsEl.querySelectorAll("[data-rev-chap]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeReviewChapter = btn.getAttribute("data-rev-chap") || "ALL";
+          renderReviewReader();
+        });
+      });
+    }
+  }
+
+  // Fallback for unstructured text
+  if (parsed.chapters.length === 0) {
+    const bodyText = filterChapterLinesWithContext(
+      String(currentReviewRawText || "").split("\n"),
+      reviewSearchQuery
+    );
+    box.innerHTML = bodyText
+      ? formatReviewBlock(bodyText, reviewSearchQuery)
+      : `<div style="color:var(--text-muted);padding:18px 0">🔍 未匹配到包含「${escapeRevHtml(reviewSearchQuery)}」的复盘记录</div>`;
+    return;
+  }
+
+  const htmlParts = [];
+  if (parsed.headerLines.length > 0) {
+    const titleLine = parsed.headerLines[0] || "";
+    const subLines = parsed.headerLines.slice(1).join("\n").trim();
+    htmlParts.push(
+      `<div class="rev-doc-banner">` +
+        `<div class="rev-doc-banner-title">${formatReviewBlock(titleLine, reviewSearchQuery)}</div>` +
+        (subLines ? `<div>${formatReviewBlock(subLines, reviewSearchQuery)}</div>` : "") +
+      `</div>`
+    );
+  }
+
+  let visibleChapters = 0;
+  parsed.chapters.forEach((ch) => {
+    if (activeReviewChapter !== "ALL" && activeReviewChapter !== ch.id) return;
+    const filteredBody = filterChapterLinesWithContext(ch.lines, reviewSearchQuery);
+    const titleMatches =
+      reviewSearchQuery && ch.title.toLowerCase().includes(reviewSearchQuery.toLowerCase());
+    if (reviewSearchQuery && !filteredBody && !titleMatches) return;
+
+    visibleChapters += 1;
+    const isCollapsed = !reviewSearchQuery && activeReviewChapter === "ALL" && collapsedChapterSet.has(ch.id);
+    const lineCount = ch.lines.filter((l) => l.trim().length > 0).length;
+    htmlParts.push(
+      `<div class="rev-chapter-card ${isCollapsed ? "collapsed" : ""}" data-chap-card="${ch.id}">` +
+        `<div class="rev-chapter-head">` +
+          `<span class="rev-chapter-head-title">${formatReviewBlock(ch.title, reviewSearchQuery)}</span>` +
+          `<button type="button" class="rev-chapter-fold-btn" data-fold-chap="${ch.id}">${isCollapsed ? `展开本章 (${lineCount}行)` : "收起本章"}</button>` +
+        `</div>` +
+        `<div class="rev-chapter-body">${formatReviewBlock(filteredBody || ch.lines.join("\n").trim(), reviewSearchQuery)}</div>` +
+      `</div>`
+    );
+  });
+
+  if (visibleChapters === 0 && reviewSearchQuery) {
+    htmlParts.push(
+      `<div style="color:var(--text-muted);padding:24px;text-align:center">🔍 当前章节中未匹配到「${escapeRevHtml(reviewSearchQuery)}」，可清空搜索词或切换至「全部章节」。</div>`
+    );
+  }
+
+  box.innerHTML = htmlParts.join("");
+  box.querySelectorAll("[data-fold-chap]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-fold-chap");
+      if (!id) return;
+      if (collapsedChapterSet.has(id)) collapsedChapterSet.delete(id);
+      else collapsedChapterSet.add(id);
+      renderReviewReader();
+    });
+  });
+}
+
+function setReviewReportContent(rawText) {
+  currentReviewRawText = String(rawText || "");
+  collapsedChapterSet.clear();
+  renderReviewReader();
+}
+
+(function initReviewReaderControls() {
+  const shell = document.getElementById("reviewReaderShell");
+  const box = document.getElementById("reviewMarkdownBox");
+  const searchInput = document.getElementById("reviewSearchInput");
+  const btnFullscreen = document.getElementById("btnRevFullscreen");
+  const btnFontDec = document.getElementById("btnRevFontDec");
+  const btnFontInc = document.getElementById("btnRevFontInc");
+  const btnCopy = document.getElementById("btnRevCopy");
+  const btnToggleTable = document.getElementById("btnToggleAuditTable");
+  const btnJumpReader = document.getElementById("btnJumpReviewReader");
+  const auditWrap = document.getElementById("auditTableWrap");
+
+  document.querySelectorAll("[data-rev-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-rev-mode");
+      document.querySelectorAll("[data-rev-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      if (box) {
+        box.classList.toggle("mode-expanded", mode === "expanded");
+        box.classList.toggle("mode-tall", mode === "tall");
+      }
+      if (shell && shell.classList.contains("fullscreen-mode")) {
+        shell.classList.remove("fullscreen-mode");
+        if (btnFullscreen) btnFullscreen.textContent = "🖥️ 全屏阅读";
+      }
+    });
+  });
+
+  if (btnFullscreen && shell) {
+    btnFullscreen.addEventListener("click", () => {
+      const isFull = shell.classList.toggle("fullscreen-mode");
+      btnFullscreen.classList.toggle("active", isFull);
+      btnFullscreen.textContent = isFull ? "✕ 退出全屏" : "🖥️ 全屏阅读";
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && shell.classList.contains("fullscreen-mode")) {
+        shell.classList.remove("fullscreen-mode");
+        btnFullscreen.classList.remove("active");
+        btnFullscreen.textContent = "🖥️ 全屏阅读";
+      }
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      reviewSearchQuery = searchInput.value.trim();
+      renderReviewReader();
+    });
+  }
+
+  if (btnFontDec) {
+    btnFontDec.addEventListener("click", () => {
+      reviewFontRem = Math.max(0.78, +(reviewFontRem - 0.06).toFixed(2));
+      renderReviewReader();
+    });
+  }
+  if (btnFontInc) {
+    btnFontInc.addEventListener("click", () => {
+      reviewFontRem = Math.min(1.20, +(reviewFontRem + 0.06).toFixed(2));
+      renderReviewReader();
+    });
+  }
+
+  if (btnCopy) {
+    btnCopy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(currentReviewRawText);
+        btnCopy.textContent = "✅ 已复制";
+        setTimeout(() => (btnCopy.textContent = "📋 复制"), 1800);
+      } catch (_) {}
+    });
+  }
+
+  if (btnToggleTable && auditWrap) {
+    btnToggleTable.addEventListener("click", () => {
+      const exp = auditWrap.classList.toggle("expanded");
+      btnToggleTable.textContent = exp ? "↕️ 收起审计表" : "↕️ 展开完整审计表";
+    });
+  }
+
+  if (btnJumpReader && shell) {
+    btnJumpReader.addEventListener("click", () => {
+      shell.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+})();
+
+setReviewReportContent(DEFAULT_REVIEW_MD);
 
 // 6. Live FastAPI Backend Integration (Graceful Auto-Detection)
 async function syncWithBackend() {
@@ -1136,7 +1437,7 @@ async function syncWithBackend() {
       if (titleEl) titleEl.textContent = data.ah_pair_label;
     }
     if (data.latest_review_markdown) {
-      document.getElementById("reviewMarkdownBox").textContent = data.latest_review_markdown;
+      setReviewReportContent(data.latest_review_markdown);
     }
     if (Array.isArray(data.ah_premium_series) && data.ah_premium_series.length > 5) {
       latestAhSeries = data.ah_premium_series;
@@ -1190,10 +1491,11 @@ if (btnMorningBrief) {
       if (res.ok) {
         const out = await res.json();
         if (out.markdown) {
-          document.getElementById("reviewMarkdownBox").textContent = out.markdown;
+          setReviewReportContent(out.markdown);
         }
         btnMorningBrief.textContent = "✅ 盘前早报已生成";
-        document.getElementById("reviewMarkdownBox").scrollIntoView({ behavior: "smooth" });
+        const shellEl = document.getElementById("reviewReaderShell") || document.getElementById("reviewMarkdownBox");
+        if (shellEl) shellEl.scrollIntoView({ behavior: "smooth", block: "start" });
         setTimeout(() => (btnMorningBrief.textContent = "🌅 08:45盘前早报"), 2800);
         return;
       }
@@ -1218,7 +1520,8 @@ document.getElementById("btnRunReview").addEventListener("click", async () => {
     if (res.ok) {
       await syncWithBackend();
       btn.textContent = "✅ 复盘已完成并归档";
-      document.getElementById("review").scrollIntoView({ behavior: "smooth" });
+      const shellEl = document.getElementById("reviewReaderShell") || document.getElementById("review");
+      if (shellEl) shellEl.scrollIntoView({ behavior: "smooth", block: "start" });
       setTimeout(() => (btn.textContent = "📊 收盘+30m复盘验证"), 2800);
       return;
     }
