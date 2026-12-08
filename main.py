@@ -47,6 +47,10 @@ def main() -> None:
     p_us = sub.add_parser("us-scan", help="运行独立美股 (NASDAQ/NYSE + 美股ETF + 中概ADR) 量化扫描模块")
     p_us.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接真实美股实时行情)")
 
+    p_hk = sub.add_parser("hk1347", help="运行港股华虹宏力 (01347.HK) 独立实时行情与动态买卖点位分析")
+    p_hk.add_argument("--price", type=float, default=None, help="可选：输入模拟现价 (HKD) 推演对应动态买卖点位")
+    p_hk.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接港交所实时行情)")
+
     p_da = sub.add_parser("decision-analytics", help="查看本地持久化决策数仓 (Parquet+DuckDB)、后验胜率与五因子回归分析报告")
     p_da.add_argument("--scope", type=str, default="ALL", choices=["ALL", "AH", "US"], help="分析范围: ALL / AH / US")
     p_da.add_argument("--backfill-days", type=int, default=0, help="回溯生成近 N 个历史交易日 PIT 决策样本并回填 T+1/T+3/T+5 收益")
@@ -132,6 +136,41 @@ def main() -> None:
         print("💾 美股决策因子快照与中概ADR价差已落盘至: data/analytics/*.parquet")
         return
 
+    if args.command == "hk1347":
+        orch = QuantWorkflowOrchestrator(settings=settings, prefer_live_data=not args.offline)
+        res = orch.run_hk1347_analysis(force_refresh=True, override_price=args.price)
+        q = res.quote
+        ap = res.action_plan
+        pl = res.peer_linkage
+        print("🇭🇰 【Quant-AH · 华虹宏力 01347.HK 专属实时行情与买卖点位看板】")
+        print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        print(
+            f"• 实时报价  ：{q.last:.2f} HKD ({q.change:+.2f} / {q.pct_chg:+.2f}%) | "
+            f"日内 {q.low:.2f}~{q.high:.2f} (振幅 {q.amplitude_pct:.2f}%) | 均价 VWAP {q.vwap:.2f}"
+        )
+        print(
+            f"• 行情状态  ：{q.session_status_cn} | 时间 {q.quote_time} | "
+            f"成交额 {q.turnover_yi_hkd:.2f}亿 HKD | 1手({q.lot_size}股)={q.lot_cost_hkd:,.0f} HKD"
+        )
+        print(
+            f"• 跨市锚定  ：科创板 688347.SH ¥{pl.a_price_cny:.2f} ({pl.a_pct_chg:+.2f}%) | "
+            f"AH比价 {pl.ah_ratio_pct:.1f} (港股折价 {pl.h_discount_to_a_pct:.1f}%)"
+        )
+        print(f"• 量化研判  ：{ap.stance_cn} (综合评分 {ap.composite_score:.1f}/100 | 净盈亏比 {ap.reward_risk_ratio:.2f}:1)")
+        print("\n🔴 建议买入点位阶梯 (已对齐港交所价位表)：")
+        for lv in ap.buy_levels:
+            print(
+                f"  - {lv.badge_cn} {lv.label:<20}: {lv.price_hkd:>6.2f} HKD "
+                f"(距现价 {lv.diff_from_last_pct:>+6.2f}% | 1手 {lv.lot_amount_hkd:>7,.0f} HKD) -> {lv.trigger_condition}"
+            )
+        print("\n🟢 建议卖出与风控点位阶梯 (已扣除双边印花税及规费 ~" + f"{q.round_trip_cost_pct:.2f}%)：")
+        for lv in ap.sell_levels:
+            print(
+                f"  - {lv.badge_cn} {lv.label:<20}: {lv.price_hkd:>6.2f} HKD "
+                f"(距现价 {lv.diff_from_last_pct:>+6.2f}% | 扣费净空间 {lv.net_edge_after_fee_pct:>+6.2f}%) -> {lv.trigger_condition}"
+            )
+        return
+
     if args.command == "decision-analytics":
         orch = QuantWorkflowOrchestrator(settings=settings, prefer_live_data=not args.offline)
         if args.backfill_days > 0:
@@ -192,6 +231,7 @@ def main() -> None:
         host = args.host or settings.web.host
         port = args.port or settings.web.port
         print(f"🌐 Quant-AH 动态展示与实时行情控制台已启动: http://{host}:{port}")
+        print(f"🇭🇰 华虹宏力 (01347.HK) 专属独立实时买卖点位页: http://{host}:{port}/hk1347")
         uvicorn.run(create_app(orch), host=host, port=port, log_level="info")
         return
 

@@ -487,6 +487,86 @@ def test_parquet_store_concurrent_write_and_corruption_recovery(tmp_path: Path) 
     assert len(store.load_bars()) == 17
 
 
+def test_hk1347_standalone_engine_tick_alignment_and_api(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "hk1347_state.db",
+        parquet_dir=tmp_path / "hk1347_parquet",
+        reports_dir=tmp_path / "hk1347_reports",
+        analytics_dir=tmp_path / "hk1347_warehouse",
+    )
+    rules = MarketRuleEngine(load_settings())
+    as_of = datetime(2026, 11, 27, 14, 15, 0)
+
+    res = orch.run_hk1347_analysis(as_of=as_of, force_refresh=True).model_dump(mode="json")
+    assert res["quote"]["symbol"] == "01347.HK"
+    assert res["quote"]["lot_size"] == 1000
+    assert res["quote"]["last"] > 0
+    assert res["quote"]["lot_cost_hkd"] == round(res["quote"]["last"] * 1000, 2)
+    assert res["peer_linkage"]["a_symbol"] == "688347.SH"
+    assert len(res["daily_bars"]) >= 25
+    assert len(res["intraday_series"]) >= 20
+
+    plan = res["action_plan"]
+    assert len(plan["buy_levels"]) == 4
+    assert len(plan["sell_levels"]) == 4
+
+    # Every recommended HKD price level must adhere strictly to HKEX Spread Table
+    all_prices = [
+        plan["ideal_buy_price"],
+        plan["aggressive_buy_price"],
+        plan["deep_value_buy_price"],
+        plan["breakout_buy_price"],
+        plan["intraday_t0_sell_price"],
+        plan["sell_target_1_price"],
+        plan["sell_target_2_price"],
+        plan["stop_loss_price"],
+    ]
+    sec_h = orch.universe.get("01347.HK")
+    assert sec_h is not None
+    for px in all_prices:
+        assert px > 0
+        tick = rules.get_tick_size(MarketType.H_SHARE, px)
+        assert tick > 0
+        assert abs(rules.round_security_price(sec_h, px) - px) < 1e-6
+
+    # Monotonic ordering of buy & sell ladders
+    assert plan["stop_loss_price"] < plan["deep_value_buy_price"] < plan["ideal_buy_price"] <= plan["aggressive_buy_price"]
+    assert plan["intraday_t0_sell_price"] < plan["sell_target_1_price"] < plan["sell_target_2_price"]
+
+    # Simulated / override price dynamically shifts buy and sell levels
+    override_res = orch.run_hk1347_analysis(as_of=as_of, force_refresh=True, override_price=72.50).model_dump(mode="json")
+    assert override_res["quote"]["last"] == 72.50
+    assert override_res["quote"]["data_mode"] == "SIMULATED_PRICE_OVERRIDE"
+    assert override_res["action_plan"]["ideal_buy_price"] < 72.50
+    assert override_res["action_plan"]["sell_target_1_price"] > 72.50
+    assert override_res["action_plan"]["ideal_buy_price"] != plan["ideal_buy_price"]
+
+    # Standalone Web page & FastAPI routes
+    client = TestClient(create_app(orch))
+    r_api = client.get("/api/hk1347")
+    assert r_api.status_code == 200
+    assert r_api.json()["quote"]["symbol"] == "01347.HK"
+
+    r_refresh = client.post("/api/hk1347/refresh?override_price=88.25")
+    assert r_refresh.status_code == 200
+    assert r_refresh.json()["quote"]["last"] == 88.25
+    assert r_refresh.json()["action_plan"]["sell_target_1_price"] > 88.25
+
+    r_page = client.get("/hk1347")
+    assert r_page.status_code == 200
+    assert "01347.HK" in r_page.text
+    assert "hk1347.js" in r_page.text
+    assert "hkAlertModalOverlay" in r_page.text
+    assert "watchBuyInput" in r_page.text
+    assert "watchSellInput" in r_page.text
+
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert "hk1347.html" in r_index.text
+
+
+
 
 
 

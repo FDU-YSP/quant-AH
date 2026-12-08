@@ -16,6 +16,7 @@ from quant_ah.data.market_provider import MarketDataProvider
 from quant_ah.data.news_provider import NewsAnnouncementProvider
 from quant_ah.data.storage import MarketParquetStore, StateStore
 from quant_ah.data.universe import SecurityMaster
+from quant_ah.hk1347 import HK1347AnalysisResult, HK1347QuantEngine
 from quant_ah.notifier.dispatcher import SignalNotifier
 from quant_ah.review.engine import PostMarketReviewEngine
 from quant_ah.strategy.synthesizer import SignalSynthesizer
@@ -64,6 +65,15 @@ class QuantWorkflowOrchestrator:
         self.us_provider = USMarketDataProvider(self.us_universe, prefer_live=prefer_live_data)
         self.us_engine = USQuantEngine(
             self.settings, self.us_universe, self.us_rules, self.us_provider
+        )
+        self.hk1347_engine = HK1347QuantEngine(
+            self.settings,
+            self.universe,
+            self.rules,
+            self.calendar,
+            self.market_provider,
+            self.news_provider,
+            prefer_live=prefer_live_data,
         )
         self.review_engine = PostMarketReviewEngine(
             self.settings,
@@ -171,6 +181,19 @@ class QuantWorkflowOrchestrator:
                     latest_quotes=us_px_map,
                 )
         return us_res
+
+    def run_hk1347_analysis(
+        self,
+        as_of: datetime | None = None,
+        force_refresh: bool = False,
+        override_price: float | None = None,
+    ) -> HK1347AnalysisResult:
+        """Runs dedicated real-time price & dynamic buy/sell level analysis exclusively for 01347.HK."""
+        return self.hk1347_engine.analyze(
+            as_of=as_of or datetime.now(),
+            force_refresh=force_refresh,
+            override_price=override_price,
+        )
 
     def run_pre_market_brief(
         self, target_date: date | None = None, notify: bool = True

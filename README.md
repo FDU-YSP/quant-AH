@@ -9,6 +9,9 @@
   - 界面二：`📈 A+H 信号台`（内设 **🧭 12大板块轮动总览**、**🎯 A+H个股买卖推荐与精确买卖价**、**📊 A股场内ETF量化推荐 (`0.001`精度/免印花税/跨境T+0)**、**📈 复盘验证**、**🎛️ 沙盘**）
   - 界面三：`🇺🇸 美股独立模块`（独立包 `src/quant_ah/us_market/`，内设 **🎯 38只美股美元买卖决策**、**🧭 美股8大赛道景气热度**、**📊 6只美股核心ETF (`SPY`/`QQQ`/`SOXX`/`XLK`/`XLF`/`KWEB`)**、**🌏 中概ADR↔港股套利比价 & 20日净值曲线**）
   - 界面四：`🗄️ 决策数仓与回归`（基于 **Apache Parquet + DuckDB** 的本地分析型列式数仓 `data/analytics/*.parquet`，每次刷新自动落盘全市场因子宽表，支持 **T+1/T+3/T+5 后验收益回填、盘中评级异动追踪、五因子截面 RankIC/OLS 多元线性回归检验与一键 CSV 导出**）
+- 港股华虹宏力（`01347.HK`）专属独立实时页面：[`web/hk1347.html`](./web/hk1347.html)（路由 `/hk1347`）
+  - 独立后端包 `src/quant_ah/hk1347/`，仅针对 **港股华虹宏力/华虹半导体 (`01347.HK`)** 直连港交所 LV1 零延迟实时报价（`r_hk01347`）与 1 分钟实时分时曲线，无需等待全市场 66 股扫描；
+  - 支持页面内**独立手动刷新 / 5s·10s·30s 自动轮询刷新**以及**盘中假设价格沙盘推演**，严格按港交所价位表（Spread Table）与双边约 `0.28%` 印花税及规费摩擦动态刷新 **4 档建议买入点位（首选低吸/积极承接/强支撑伏击/右侧放量突破）** 与 **4 档建议卖出及风控点位（港股 T+0 日内高抛/第一波段止盈/主升止盈/硬性止损）**，并实时联动科创板 `688347.SH` AH 折溢价。
 
 ## 2. 环境与依赖（Conda: `d2l`）
 ```bash
@@ -37,6 +40,9 @@ conda run -n d2l python main.py backtest --days 5
 
 # 7) 独立运行美股 (NASDAQ/NYSE + 美股ETF + 中概ADR↔港股比价) 实时量化扫描
 conda run -n d2l python main.py us-scan
+
+# 7b) 独立拉取港股华虹宏力 (01347.HK) 实时价格并刷新动态建议买入/卖出点位（Web 独立页: http://127.0.0.1:8688/hk1347）
+conda run -n d2l python main.py hk1347
 
 # 8) 查看本地持久化决策数仓 (Parquet+DuckDB)、回溯历史PIT样本并输出五因子回归检验报告 / 导出CSV
 conda run -n d2l python main.py decision-analytics --backfill-days 10 --export-csv data/analytics/decisions_export.csv

@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+from typing import Optional
+from pydantic import BaseModel, Field
+
+
+class HK1347QuoteSnapshot(BaseModel):
+    symbol: str = "01347.HK"
+    hk_code: str = "01347"
+    name: str = "华虹宏力 (华虹半导体)"
+    english_name: str = "HUA HONG SEMICONDUCTOR / GRACE"
+    exchange: str = "HKEX · 港交所主板"
+    sector: str = "半导体与芯片 · 晶圆代工"
+    currency: str = "HKD"
+    lot_size: int = 1000
+    t0_tradable: bool = True
+    is_southbound: bool = True
+    last: float
+    prev_close: float
+    open: float
+    high: float
+    low: float
+    vwap: float
+    bid1: float
+    ask1: float
+    change: float
+    pct_chg: float
+    amplitude_pct: float
+    volume_shares: float
+    turnover_hkd: float
+    turnover_yi_hkd: float
+    turnover_rate_pct: float
+    lot_cost_hkd: float
+    tick_size: float
+    round_trip_cost_pct: float
+    market_cap_yi_hkd: Optional[float] = None
+    high_52w: Optional[float] = None
+    low_52w: Optional[float] = None
+    quote_time: str
+    session_status: str
+    session_status_cn: str
+    data_mode: str
+
+
+class HK1347IntradayPoint(BaseModel):
+    time: str
+    price: float
+    vwap: float
+    volume_shares: float
+
+
+class HK1347DailyBarItem(BaseModel):
+    date: str
+    open: float
+    high: float
+    low: float
+    close: float
+    vwap: float
+    volume_shares: float
+    ema5: float
+    ema20: float
+    ema60: float
+
+
+class HK1347PeerLinkage(BaseModel):
+    a_symbol: str = "688347.SH"
+    a_name: str = "华虹公司 (科创板)"
+    a_price_cny: float
+    a_pct_chg: float
+    fx_hkd_cny: float
+    h_price_cny_equiv: float
+    ah_ratio_pct: float
+    h_discount_to_a_pct: float
+    ah_percentile_1y: float
+    ah_z_score: float
+    ah_series_20d: list[float] = Field(default_factory=list)
+    ah_verdict_cn: str
+    smic_h_price: Optional[float] = None
+    smic_h_pct_chg: Optional[float] = None
+    chip_etf_price: Optional[float] = None
+    chip_etf_pct_chg: Optional[float] = None
+    hsi_last: Optional[float] = None
+    hsi_pct_chg: Optional[float] = None
+    hstech_last: Optional[float] = None
+    hstech_pct_chg: Optional[float] = None
+
+
+class HK1347PriceLevel(BaseModel):
+    code: str
+    label: str
+    direction: str                     # BUY / SELL / STOP
+    badge_cn: str
+    price_hkd: float
+    diff_from_last_pct: float
+    lot_amount_hkd: float
+    net_edge_after_fee_pct: float
+    trigger_condition: str
+    execution_note: str
+
+
+class HK1347TechnicalMetrics(BaseModel):
+    ema_5: float
+    ema_20: float
+    ema_60: float
+    atr_14: float
+    effective_atr: float
+    rsi_14: float
+    vol_ratio_20d: float
+    high_20d_prev: float
+    low_20d_prev: float
+    ret_5d_pct: float
+    ret_20d_pct: float
+    vwap_deviation_pct: float
+    intraday_range_pos_pct: float
+
+
+class HK1347ActionPlan(BaseModel):
+    refreshed_at: str
+    stance: str                        # STRONG_BUY / BUY / WATCH / NEUTRAL / SELL / STRONG_SELL
+    stance_cn: str
+    intraday_bias_cn: str
+    composite_score: float
+    tech_score: float
+    intraday_vwap_score: float
+    flow_score: float
+    ah_valuation_score: float
+    news_score: float
+    ideal_buy_price: float
+    aggressive_buy_price: float
+    deep_value_buy_price: float
+    breakout_buy_price: float
+    buy_zone_low: float
+    buy_zone_high: float
+    intraday_t0_sell_price: float
+    sell_target_1_price: float
+    sell_target_2_price: float
+    stop_loss_price: float
+    trailing_protect_price: float
+    reward_risk_ratio: float
+    buy_levels: list[HK1347PriceLevel] = Field(default_factory=list)
+    sell_levels: list[HK1347PriceLevel] = Field(default_factory=list)
+    rationale: list[str] = Field(default_factory=list)
+    risk_warnings: list[str] = Field(default_factory=list)
+
+
+class HK1347NewsItem(BaseModel):
+    published_at: str
+    source: str
+    title: str
+    sentiment_score: float
+    event_type: str
+    is_veto: bool = False
+
+
+class HK1347AnalysisResult(BaseModel):
+    quote: HK1347QuoteSnapshot
+    technical: HK1347TechnicalMetrics
+    action_plan: HK1347ActionPlan
+    peer_linkage: HK1347PeerLinkage
+    intraday_series: list[HK1347IntradayPoint] = Field(default_factory=list)
+    daily_bars: list[HK1347DailyBarItem] = Field(default_factory=list)
+    recent_news: list[HK1347NewsItem] = Field(default_factory=list)

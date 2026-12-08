@@ -1371,6 +1371,25 @@ th {
   color: #fcd34d;
 }
 
+.hk1347-nav-link {
+  text-decoration: none;
+  color: #fda4af !important;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.38);
+}
+
+.hk1347-nav-link:hover {
+  color: #ffffff !important;
+  background: rgba(244, 63, 94, 0.28);
+}
+
+.hk1347-hero-btn {
+  border-color: rgba(244, 63, 94, 0.52) !important;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(245, 158, 11, 0.18)) !important;
+  color: #ffe4e6 !important;
+  font-weight: 700;
+}
+
 @media (max-width: 1024px) {
   .us-index-grid {
     grid-template-columns: repeat(2, 1fr);

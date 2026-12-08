@@ -274,6 +274,16 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
         us_res = orch.run_us_market_analysis(force_refresh=True, trigger_source="us_scan")
         return us_res.model_dump(mode="json")
 
+    @app.get("/api/hk1347")
+    def get_hk1347(override_price: float | None = None) -> dict:
+        res = orch.run_hk1347_analysis(force_refresh=False, override_price=override_price)
+        return res.model_dump(mode="json")
+
+    @app.post("/api/hk1347/refresh")
+    def refresh_hk1347(override_price: float | None = None) -> dict:
+        res = orch.run_hk1347_analysis(force_refresh=True, override_price=override_price)
+        return res.model_dump(mode="json")
+
     @app.get("/api/analytics/summary")
     def get_analytics_summary(scope: str = "ALL", include_replay: bool = True) -> dict:
         return orch.decision_store.compute_regression_and_review_summary(
@@ -341,6 +351,10 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
     @app.get("/")
     def index_page():
         return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/hk1347")
+    def hk1347_page():
+        return FileResponse(WEB_DIR / "hk1347.html")
 
     if WEB_DIR.exists():
         app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
