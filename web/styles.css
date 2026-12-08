@@ -104,6 +104,7 @@ body {
 .view-switcher {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 5px;
   border-radius: 12px;
@@ -1381,6 +1382,19 @@ th {
 .hk1347-nav-link:hover {
   color: #ffffff !important;
   background: rgba(244, 63, 94, 0.28);
+}
+
+.national-team-nav-link {
+  text-decoration: none;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+
+.national-team-nav-link:hover {
+  color: #ffffff !important;
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(251, 191, 36, 0.72);
 }
 
 .hk1347-hero-btn {
