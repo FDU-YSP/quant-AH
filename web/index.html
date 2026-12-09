@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quant-AH | A股 + 港股H股 + 美股独立量化分析与决策持久化复盘系统</title>
-  <link rel="stylesheet" href="styles.css?v=6.4" />
+  <link rel="stylesheet" href="styles.css?v=6.5" />
 </head>
 <body>
   <div class="grid-backdrop"></div>
@@ -27,6 +27,9 @@
         </button>
         <button type="button" class="view-tab" data-switch-view="trading" role="tab" aria-selected="false">
           📈 A+H 信号台
+        </button>
+        <button type="button" class="view-tab limitup-tab" data-switch-view="limit-up" role="tab" aria-selected="false">
+          🔥 A股涨停封板
         </button>
         <button type="button" class="view-tab us-tab" data-switch-view="us-trading" role="tab" aria-selected="false">
           🇺🇸 美股独立模块
@@ -56,6 +59,7 @@
         <a href="#arch" data-target-view="overview">六层动态架构图</a>
         <a href="#calendar" data-target-view="overview">A/H日历与收盘+30m机制</a>
         <button type="button" class="subnav-jump" data-switch-view="trading">前往「A+H 信号台」→</button>
+        <button type="button" class="subnav-jump limitup-jump" data-switch-view="limit-up">🔥 前往「A股涨停封板台」→</button>
         <button type="button" class="subnav-jump us-jump" data-switch-view="us-trading">🇺🇸 前往「美股独立模块」→</button>
       </div>
 
@@ -1053,8 +1057,190 @@
         </div>
       </section>
     </main>
+
+    <!-- ==================== VIEW 5: A-SHARE SEALED LIMIT-UP BY SECTOR & NEXT-DAY CONTINUATION ==================== -->
+    <main id="view-limit-up" class="view-panel">
+      <!-- Top Command Bar: 30m Auto-Refresh Timer + Manual Refresh -->
+      <section class="trading-command-bar limitup-command-bar">
+        <div class="trading-cmd-left">
+          <div class="trading-cmd-title">🔥 A股全市场封板涨停雷达 · 按板块区分展示与「次日极大可能续涨」六维量化精选</div>
+          <div class="trading-kpi-strip">
+            <span class="mini-kpi">交易日与时段：<strong id="ztSessionLabel">正在同步...</strong></span>
+            <span class="mini-kpi">数据源：<strong id="ztSourceBadge">东方财富涨停池 + 腾讯LV1五档封单核验</strong></span>
+            <span class="mini-kpi">上次刷新：<strong id="ztLastUpdated">--:--:--</strong></span>
+            <span class="mini-kpi zt-countdown-chip">⏱️ 自动刷新：<strong id="ztCountdownText">30:00</strong></span>
+          </div>
+        </div>
+        <div class="action-row">
+          <select id="ztRefreshIntervalSelect" class="sector-select" aria-label="涨停池自动刷新间隔">
+            <option value="1800" selected>⏰ 每 30 分钟自动刷新 (默认)</option>
+            <option value="600">⚡ 每 10 分钟自动刷新</option>
+            <option value="300">⚡ 每 5 分钟自动刷新</option>
+            <option value="0">⏸️ 暂停自动刷新 (仅手动)</option>
+          </select>
+          <button type="button" id="btnManualRefreshLimitUp" class="btn limitup-primary-btn">
+            🔄 立即手动刷新封板池
+          </button>
+        </div>
+      </section>
+
+      <!-- 5 Core Limit-Up Sentiment & Continuation KPIs -->
+      <div class="zt-kpi-grid" style="margin-top:14px">
+        <div class="us-index-card zt-kpi-card">
+          <div class="us-idx-head"><span>当前封死涨停总数</span><span class="us-idx-code">SEALED</span></div>
+          <div class="us-idx-val pos" id="ztValSealedCount">--</div>
+          <div class="us-idx-chg" id="ztSubSealedBreakup" style="color:var(--text-muted)">首板 -- 只 · 连板 -- 只</div>
+        </div>
+        <div class="us-index-card zt-kpi-card">
+          <div class="us-idx-head"><span>全市场封板率 &amp; 炸板池</span><span class="us-idx-code">SEAL RATE</span></div>
+          <div class="us-idx-val" id="ztValSealRate">--%</div>
+          <div class="us-idx-chg" id="ztSubBrokenCount" style="color:var(--text-muted)">炸板未回封 -- 只</div>
+        </div>
+        <div class="us-index-card zt-kpi-card">
+          <div class="us-idx-head"><span>连板最高空间高度</span><span class="us-idx-code">SPACE DRAGON</span></div>
+          <div class="us-idx-val" style="color:#fbbf24" id="ztValMaxBoard">-- 板</div>
+          <div class="us-idx-chg" id="ztSubMaxBoardNames" style="color:#cbd5e1">正在识别最高连板标杆...</div>
+        </div>
+        <div class="us-index-card zt-kpi-card zt-highlight-card">
+          <div class="us-idx-head"><span>🔥 次日极大可能续涨精选</span><span class="us-idx-code">NEXT-DAY TOP</span></div>
+          <div class="us-idx-val pos" id="ztValHighProbCount">-- 只</div>
+          <div class="us-idx-chg" id="ztSubGoodPremCount" style="color:#fda4af">🔴 另有看好高开溢价 -- 只</div>
+        </div>
+        <div class="us-index-card zt-kpi-card">
+          <div class="us-idx-head"><span>短线接力情绪温度</span><span class="us-idx-code">SENTIMENT</span></div>
+          <div class="us-idx-val" style="font-size:1.18rem" id="ztValRegime">--</div>
+          <div class="us-idx-chg" id="ztSubSectorCount" style="color:var(--text-muted)">覆盖 -- 个涨停板块</div>
+        </div>
+      </div>
+
+      <!-- Executive Market Summary Banner -->
+      <div class="exec-banner zt-exec-banner" style="margin-top:14px">
+        <div class="exec-summary-line" id="ztMarketSummaryText">
+          正在拉取沪深京全市场封板涨停池，并通过盘口卖一档挂单量 = 0 校验真实封死状态与计算次日续涨六维评分...
+        </div>
+      </div>
+
+      <!-- 3 Sub-Tabs inside Limit-Up Workspace -->
+      <div class="trading-subtabs zt-subtabs" role="tablist" aria-label="A股涨停子功能切换" style="margin-top:16px">
+        <button type="button" class="zt-subtab-btn active" data-zt-subtab="sectors">
+          🧭 按板块区分展示涨停股 <span class="subtab-count" id="cntZtSectors">0个板块</span>
+        </button>
+        <button type="button" class="zt-subtab-btn" data-zt-subtab="picks">
+          🚀 次日极大可能继续上涨精选榜 <span class="subtab-count" id="cntZtHighProb">0只精选</span>
+        </button>
+        <button type="button" class="zt-subtab-btn" data-zt-subtab="strategy">
+          📐 次日续涨六维策略梳理 &amp; 排雷铁律 <span class="subtab-count">6维+4排雷</span>
+        </button>
+      </div>
+
+      <!-- SUB-PANEL 1: GROUPED BY SECTOR (Default Active) -->
+      <div id="zt-subpanel-sectors" class="zt-subpanel active-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header zt-filter-header">
+            <div>
+              <div class="section-title">🧭 当日封板涨停股 · 按所属股票板块分组全景看板</div>
+              <div class="section-sub">清晰展示每个板块当前封死涨停股、板块封单合力、龙头身位，并直接标注每只涨停股「次日继续上涨概率评分与开盘预期」</div>
+            </div>
+            <div class="filter-bar">
+              <div class="scenario-tabs" id="ztGroupModeTabs" title="切换板块聚合颗粒度">
+                <button type="button" class="tab-btn active" data-zt-group-mode="industry">🏢 按细分股票板块 (行业)</button>
+                <button type="button" class="tab-btn" data-zt-group-mode="macro">🌐 按10大核心主线聚合</button>
+              </div>
+              <div class="scenario-tabs" id="ztStockFilterTabs">
+                <button type="button" class="tab-btn active" data-zt-filter="ALL">全部封板股</button>
+                <button type="button" class="tab-btn" data-zt-filter="HIGH_PROB">🔥 极大可能续涨 (≥77分)</button>
+                <button type="button" class="tab-btn" data-zt-filter="GOOD_PLUS">🔴 看好高开及以上 (≥66分)</button>
+                <button type="button" class="tab-btn" data-zt-filter="STREAK">🚀 连板股 (≥2板)</button>
+                <button type="button" class="tab-btn" data-zt-filter="20CM">⚡ 20cm/30cm弹性</button>
+              </div>
+              <input type="text" id="ztSearchInput" class="search-input" placeholder="🔍 搜代码 / 名称 / 板块..." />
+            </div>
+          </div>
+
+          <!-- Sector Quick Filter Chips -->
+          <div class="zt-sector-pills" id="ztSectorQuickPills"></div>
+
+          <!-- Sector Grouped Cards Container -->
+          <div class="zt-sector-groups-grid" id="ztSectorGroupsContainer"></div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 2: TOP NEXT-DAY CONTINUATION PICKS -->
+      <div id="zt-subpanel-picks" class="zt-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">🚀 涨停去弱留强 · 次日极大可能继续上涨核心精选榜</div>
+              <div class="section-sub">即使同为涨停板，次日命运天差地别：基于「封单硬度25% + 首封稳定性20% + 倒U型良性换手20% + 板块集群身位15% + 连板基因10% + 市值弹性10%」叠加四大排雷一票降级筛选</div>
+            </div>
+            <div class="scenario-tabs" id="ztPicksTierTabs">
+              <button type="button" class="tab-btn active" data-zt-picks-tier="HIGH_ONLY">🔥 仅看极高概率续涨精选</button>
+              <button type="button" class="tab-btn" data-zt-picks-tier="GOOD_PLUS">🔥+🔴 极高概率 + 看好高开池</button>
+              <button type="button" class="tab-btn" data-zt-picks-tier="ALL_RANKED">📊 全部封板股续涨评分总榜</button>
+              <button type="button" class="tab-btn" data-zt-picks-tier="TRAP_ONLY">⚠️ 一日游/核按钮高危排雷榜</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>排名 / 股票 / 板块身位</th>
+                  <th>所属板块 &amp; 连板高度</th>
+                  <th>封板盘口硬指标 (首封 / 封单 / 换手)</th>
+                  <th>次日续涨评级 &amp; 预估胜率</th>
+                  <th>六维量化得分拆解</th>
+                  <th>预计次日开盘表现</th>
+                  <th>次日续涨核心逻辑 &amp; 风险排雷</th>
+                  <th>次日集合竞价与盘中实操预案</th>
+                </tr>
+              </thead>
+              <tbody id="ztPicksTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 3: 6-FACTOR NEXT-DAY CONTINUATION STRATEGY GUIDE -->
+      <div id="zt-subpanel-strategy" class="zt-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header">
+            <div>
+              <div class="section-title">📐 为什么同样封死涨停，有的次日连板大肉、有的次日低开闷杀？—— 六维次日续涨策略体系梳理</div>
+              <div class="section-sub">针对 A 股 T+1 涨跌停板微观结构设计：用客观盘口资金与筹码换手指标，在收盘/盘中定量识别「次日极大概率继续上涨」的真强板</div>
+            </div>
+          </div>
+
+          <!-- 6 Quantitative Pillars Cards -->
+          <div class="zt-strategy-grid" id="ztStrategyPillarsGrid"></div>
+
+          <!-- 4 Hard Risk Vetoes & Next-Day Morning Auction Playbook -->
+          <div class="zt-veto-playbook-grid" style="margin-top:18px">
+            <div class="zt-rule-panel veto-panel">
+              <h3>🚨 四大「伪强板 / 一日游陷阱」一票降级排雷机制</h3>
+              <ul class="zt-rule-list">
+                <li><strong>① 尾盘偷袭封板陷阱（首封 ≥ 14:15 且封流比偏弱）：</strong>主力刻意避开全天抛压，趁尾盘流动性稀薄花极少资金偷拉涨停做图，次日缺乏市场合力承接，评分硬性压制 ≤ 52 分。</li>
+                <li><strong>② 死亡天量烂板派发（换手率 &gt; 28%~30% 且炸板 ≥ 2 次）：</strong>筹码过度发散甚至主力借涨停板反复开板出货，次日买盘枯竭极易低开闷杀，评分硬性压制 ≤ 48~55 分。</li>
+                <li><strong>③ 高位缩量一字断层（≥ 3 连板且全天换手 &lt; 2% 无巨额封单护盘）：</strong>获利盘累计超 30% 却未经分歧换手检验，一旦次日风吹草动极易上演「天地板」核按钮，模型自动下调续涨评分并提示断层风险。</li>
+                <li><strong>④ ST / 退市风险警示股一票降级：</strong>流动性薄弱且受 ±5% 涨跌幅与基本面黑天鹅制约，一律压制至谨慎观察档，杜绝盲目追高。</li>
+              </ul>
+            </div>
+
+            <div class="zt-rule-panel auction-panel">
+              <h3>⏱️ 次日 09:15 - 09:25 集合竞价「弱转强 / 强更强」确认口诀</h3>
+              <ul class="zt-rule-list">
+                <li><strong>🔥 极高概率续涨标的（评分 ≥ 77 分）：</strong>次日 09:20 后撤单不可撤阶段，若买盘封单稳定高开 <strong>+3% ~ +7%</strong>（20cm 标的 +4% ~ +9%）且竞价成交额达昨日全天成交额 <strong>8% ~ 15%</strong>，属于标准「强更强」真金白银抢筹，大概率顺势晋级连板或冲高大阳。</li>
+                <li><strong>⚡ 分歧良性板「弱转强」信号：</strong>若前一日盘中有过 1 次良性开板换手（换手 10%~16%），次日竞价不仅未低开，反而高开 <strong>+3% 以上</strong>放量抢筹，说明前一日分歧筹码已被主力全部锁定，胜率极高。</li>
+                <li><strong>🛑 竞价不及预期纪律止损/放弃：</strong>即便是前一日大封单涨停股，若次日 09:25 实际开盘为<strong>平开或水下低开（&lt; 0%）</strong>，代表隔夜主力撤单或板块退潮，严禁水下盲目抄底接飞刀！</li>
+                <li><strong>📊 四档量化分层标准：</strong><code>≥77分 🔥极高概率续涨</code> ｜ <code>66~76.9分 🔴看好高开溢价</code> ｜ <code>53~65.9分 🟡分化冲高兑现</code> ｜ <code>&lt;53分 ⚠️谨防一日游</code>。</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
   </div>
 
-  <script src="app.js?v=6.2"></script>
+  <script src="app.js?v=6.6"></script>
 </body>
 </html>

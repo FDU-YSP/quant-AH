@@ -215,14 +215,17 @@ const TRADING_HASHES = new Set([
 ]);
 const US_HASHES = new Set(["#us-trading", "#us-market", "#us-stocks", "#us-sectors", "#us-etfs", "#us-adr"]);
 const ANALYTICS_HASHES = new Set(["#analytics", "#decision-warehouse", "#regression"]);
+const LIMITUP_HASHES = new Set(["#limit-up", "#zt", "#zt-sectors", "#zt-picks", "#zt-strategy"]);
 let currentActiveView = "overview";
 let currentTradingSubtab = "sectors";
 let currentUsSubtab = "us-stocks";
+let currentZtSubtab = "sectors";
 let latestAhSeries = null;
 let latestEquitySeries = null;
 let latestUsEquityCurves = null;
 let latestUsAdrPairs = [];
 let latestAnalyticsSummary = null;
+let latestLimitUpPayload = null;
 
 function switchTradingSubtab(subtabName) {
   const valid = new Set(["sectors", "stocks", "etfs", "review", "sandbox"]);
@@ -268,11 +271,13 @@ function switchView(viewName, options = {}) {
   const target =
     viewName === "trading"
       ? "trading"
-      : viewName === "us-trading"
-        ? "us-trading"
-        : viewName === "analytics"
-          ? "analytics"
-          : "overview";
+      : viewName === "limit-up"
+        ? "limit-up"
+        : viewName === "us-trading"
+          ? "us-trading"
+          : viewName === "analytics"
+            ? "analytics"
+            : "overview";
   currentActiveView = target;
 
   document.querySelectorAll(".view-panel").forEach((panel) => {
@@ -298,6 +303,8 @@ function switchView(viewName, options = {}) {
       drawAHChart(latestAhSeries);
       drawEquityChart(latestEquitySeries);
     });
+  } else if (target === "limit-up") {
+    syncLimitUpWithBackend({ force: false });
   } else if (target === "us-trading" && currentUsSubtab === "us-adr") {
     requestAnimationFrame(() => {
       drawUsEquityChart(latestUsEquityCurves);
@@ -2673,8 +2680,753 @@ if (btnExportAnalyticsCsv) {
   });
 }
 
+// ==================== VIEW 5: A-SHARE SEALED LIMIT-UP & NEXT-DAY CONTINUATION ENGINE ====================
+const DEFAULT_STRATEGY_PILLARS = [
+  {
+    key: "seal_hardness",
+    title: "① 封单硬度与主力锁仓比",
+    weight_pct: 25,
+    core_metric: "封流比 (买一封单额/流通市值) ≥ 2.5% & 封成比 (封单额/成交额) ≥ 25%",
+    bullish_standard: "买一真金白银排队锁筹，封流比超 3%、封成比超 35% 代表盘口抛压枯竭、大资金抢筹未果，次日集合竞价极易惯性高开。",
+    trap_warning: "封流比 < 0.35% 且封成比 < 6% 属「虚封纸糊板」，主力随时撤单，次日平/低开概率大。"
+  },
+  {
+    key: "seal_timing",
+    title: "② 首封时点与零炸板定力",
+    weight_pct: 20,
+    core_metric: "首封时间 ≤ 10:00 + 盘中炸板次数 = 0",
+    bullish_standard: "09:25~10:00 早盘快速封死且全天纹丝不动，代表场内资金高度共识，抢得板块先手溢价。",
+    trap_warning: "14:20 后尾盘偷拉封板（避开日内抛压偷鸡）或盘中反复开板 ≥ 3 次烂板，次日极易遭遇获利盘核按钮。"
+  },
+  {
+    key: "turnover_structure",
+    title: "③ 筹码换手健康度（倒U型黄金曲线）",
+    weight_pct: 20,
+    core_metric: "首板/2板理想换手率 6% ~ 16.5%（T字放量回封佳）",
+    bullish_standard: "充分清洗前高套牢盘与短线浮筹，新进主力持仓成本垫高至涨停价附近，次日拉升抛压最轻。",
+    trap_warning: "换手率 > 28%~30% 属「死亡天量对倒派发」；而 ≥3 板后连续 <1.5% 极度缩量一字板一旦松动易出现筹码断层。"
+  },
+  {
+    key: "sector_synergy",
+    title: "④ 板块集群梯队与龙头身位溢价",
+    weight_pct: 15,
+    core_metric: "同板块封板 ≥ 3 家 + 板块封板率 ≥ 70% + 身位龙/先锋龙",
+    bullish_standard: "A股短线遵循「资金聚焦主线、龙头多一条命」：板块涨停成群且个股为最高连板空间龙、最早封板先锋或百亿容量中军时，次日溢价显著放大。",
+    trap_warning: "孤立冷门板块独苗涨停（板块仅1只涨停且伴随多只炸板），缺乏板块梯队掩护，极易一日游。"
+  },
+  {
+    key: "streak_momentum",
+    title: "⑤ 连板晋级梯队与 20cm 制度弹性",
+    weight_pct: 10,
+    core_metric: "2进3 / 3进4 换手龙、N天M板强股基因、创业板/科创板 20cm 首二板",
+    bullish_standard: "2连板及以上确立辨识度；历史具备「5天4板/4天3板」妖股记忆的反包板，以及 20cm 主线首板弹性最强。",
+    trap_warning: "无题材支撑的僵尸股偶发脉冲首板，或 ≥6 板极高位纯情绪博弈板需严格控制仓位。"
+  },
+  {
+    key: "cap_liquidity",
+    title: "⑥ 流通市值与游资/机构容量适配",
+    weight_pct: 10,
+    core_metric: "黄金弹性盘 25亿 ~ 180亿 RMB（或成交 > 15亿的百亿容量中军）",
+    bullish_standard: "流通盘适中既不会因盘子过大拉不动，又能容纳一线游资与量化席位数千万级资金合力封板与次日接力。",
+    trap_warning: "ST/退市风险股一票降级；市值过小且成交低迷的庄股流动性折价大。"
+  }
+];
+
+let activeZtGroupMode = "industry"; // "industry" | "macro"
+let activeZtFilter = "ALL";         // "ALL" | "HIGH_PROB" | "GOOD_PLUS" | "STREAK" | "20CM"
+let activeZtSelectedSector = "ALL"; // "ALL" or specific sector name
+let activeZtSearchQuery = "";
+let activeZtPicksTier = "HIGH_ONLY";
+let ztAutoRefreshSeconds = 1800;    // Default 30 minutes (1800s)
+let ztRemainingSeconds = 1800;
+let ztCountdownTimerId = null;
+let isSyncingLimitUp = false;
+
+function escapeZtHtml(str) {
+  return String(str === null || str === undefined ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatZtMoneyCnyMn(mnVal) {
+  const mn = Number(mnVal || 0);
+  if (mn >= 100) {
+    return `${(mn / 100).toFixed(2)}亿`;
+  }
+  return `${mn.toFixed(1)}百万`;
+}
+
+function switchZtSubtab(subtabName) {
+  const valid = new Set(["sectors", "picks", "strategy"]);
+  const target = valid.has(subtabName) ? subtabName : "sectors";
+  currentZtSubtab = target;
+
+  document.querySelectorAll(".zt-subpanel").forEach((panel) => {
+    panel.classList.toggle("active-subpanel", panel.id === `zt-subpanel-${target}`);
+  });
+  document.querySelectorAll(".zt-subtab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-zt-subtab") === target);
+  });
+}
+
+document.querySelectorAll(".zt-subtab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    switchZtSubtab(btn.getAttribute("data-zt-subtab"));
+  });
+});
+
+function formatZtCountdown(sec) {
+  if (ztAutoRefreshSeconds <= 0) return "已暂停 (仅手动)";
+  const s = Math.max(0, Math.floor(sec));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss} 后刷新`;
+}
+
+function resetZtCountdownTimer() {
+  if (ztAutoRefreshSeconds > 0) {
+    ztRemainingSeconds = ztAutoRefreshSeconds;
+  }
+  const el = document.getElementById("ztCountdownText");
+  if (el) el.textContent = formatZtCountdown(ztRemainingSeconds);
+}
+
+function startZtAutoRefreshLoop() {
+  if (ztCountdownTimerId) clearInterval(ztCountdownTimerId);
+  ztCountdownTimerId = setInterval(() => {
+    const el = document.getElementById("ztCountdownText");
+    if (ztAutoRefreshSeconds <= 0) {
+      if (el) el.textContent = "已暂停 (仅手动)";
+      return;
+    }
+    ztRemainingSeconds -= 1;
+    if (ztRemainingSeconds <= 0) {
+      ztRemainingSeconds = ztAutoRefreshSeconds;
+      syncLimitUpWithBackend({ force: true, reason: "auto_timer" });
+    }
+    if (el) el.textContent = formatZtCountdown(ztRemainingSeconds);
+  }, 1000);
+}
+
+function scoreColorClass(tier) {
+  if (tier === "HIGH_PROB_SURGE") return "surge";
+  if (tier === "GOOD_PREMIUM") return "good";
+  if (tier === "TRAP_CAUTION") return "trap";
+  return "neutral";
+}
+
+function matchesZtStockFilters(stock) {
+  const tierVal = stock.tier || stock.continuation_tier;
+  if (activeZtFilter === "HIGH_PROB" && tierVal !== "HIGH_PROB_SURGE") return false;
+  if (
+    activeZtFilter === "GOOD_PLUS" &&
+    tierVal !== "HIGH_PROB_SURGE" &&
+    tierVal !== "GOOD_PREMIUM"
+  ) {
+    return false;
+  }
+  if (activeZtFilter === "STREAK" && Number(stock.streak_count || stock.board_count || 1) < 2) return false;
+  if (activeZtFilter === "20CM" && Number(stock.limit_pct_rule || stock.limit_pct_type || 10) < 20) return false;
+
+  if (activeZtSearchQuery) {
+    const q = activeZtSearchQuery.toLowerCase();
+    const hay = `${stock.symbol} ${stock.name} ${stock.sector} ${stock.macro_theme || ""} ${stock.zt_stats_label || ""} ${stock.sector_role || ""}`.toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+function buildEffectiveSectorGroups(payload) {
+  const rawGroups = Array.isArray(payload?.sectors)
+    ? payload.sectors
+    : Array.isArray(payload?.sector_groups)
+      ? payload.sector_groups
+      : [];
+  if (activeZtGroupMode !== "macro") {
+    return rawGroups.map((g) => ({
+      key: g.sector,
+      title: g.sector,
+      subBadge: g.macro_theme || "",
+      sealed_count: g.sealed_count,
+      broken_count: g.broken_count,
+      sector_seal_rate_pct: g.sector_seal_rate_pct,
+      total_seal_funds_cny_mn: g.total_seal_funds_mn ?? g.total_seal_funds_cny_mn ?? 0,
+      avg_continuation_score: g.avg_continuation_score,
+      max_board_count: g.max_streak ?? g.max_board_count ?? 1,
+      stocks: Array.isArray(g.stocks) ? g.stocks : []
+    }));
+  }
+
+  // Aggregate by 10 macro themes
+  const map = new Map();
+  rawGroups.forEach((g) => {
+    const theme = g.macro_theme || "综合多元题材";
+    if (!map.has(theme)) {
+      map.set(theme, {
+        key: theme,
+        title: theme,
+        subIndustries: new Set(),
+        sealed_count: 0,
+        broken_count: 0,
+        total_seal_funds_cny_mn: 0,
+        scoreSum: 0,
+        max_board_count: 1,
+        stocks: []
+      });
+    }
+    const bucket = map.get(theme);
+    bucket.subIndustries.add(g.sector);
+    bucket.sealed_count += Number(g.sealed_count || 0);
+    bucket.broken_count += Number(g.broken_count || 0);
+    bucket.total_seal_funds_cny_mn += Number(g.total_seal_funds_mn ?? g.total_seal_funds_cny_mn ?? 0);
+    bucket.max_board_count = Math.max(bucket.max_board_count, Number(g.max_streak ?? g.max_board_count ?? 1));
+    (g.stocks || []).forEach((s) => {
+      bucket.stocks.push(s);
+      bucket.scoreSum += Number(s.continuation_score || 0);
+    });
+  });
+
+  const out = Array.from(map.values()).map((b) => {
+    b.stocks.sort((a, c) => Number(c.continuation_score || 0) - Number(a.continuation_score || 0));
+    const totTouch = b.sealed_count + b.broken_count;
+    return {
+      key: b.key,
+      title: b.title,
+      subBadge: `含 ${Array.from(b.subIndustries).slice(0, 4).join(" / ")}${b.subIndustries.size > 4 ? ` 等${b.subIndustries.size}个细分板块` : ""}`,
+      sealed_count: b.sealed_count,
+      broken_count: b.broken_count,
+      sector_seal_rate_pct: totTouch > 0 ? (b.sealed_count / totTouch) * 100 : 100,
+      total_seal_funds_cny_mn: b.total_seal_funds_cny_mn,
+      avg_continuation_score: b.stocks.length ? b.scoreSum / b.stocks.length : 0,
+      max_board_count: b.max_board_count,
+      stocks: b.stocks
+    };
+  });
+
+  out.sort(
+    (a, b) =>
+      b.sealed_count - a.sealed_count ||
+      b.avg_continuation_score - a.avg_continuation_score ||
+      b.total_seal_funds_cny_mn - a.total_seal_funds_cny_mn
+  );
+  return out;
+}
+
+function renderFactorBarsHtml(bd) {
+  const f = bd || {};
+  const items = [
+    ["封单硬度(25%)", f.seal_strength ?? f.seal_hardness_score],
+    ["首封稳定(20%)", f.seal_timing ?? f.seal_timing_score],
+    ["良性换手(20%)", f.chip_turnover ?? f.turnover_structure_score],
+    ["板块共振(15%)", f.sector_synergy ?? f.sector_synergy_score],
+    ["连板弹性(10%)", f.streak_momentum ?? f.streak_momentum_score],
+    ["市值容量(10%)", f.cap_elasticity ?? f.cap_liquidity_score]
+  ];
+  return `
+    <div class="zt-factor-mini-grid">
+      ${items
+        .map(([lbl, val]) => {
+          const v = Math.max(0, Math.min(100, Number(val || 0)));
+          return `
+            <div class="zt-fbar-item">
+              <div style="display:flex;justify-content:space-between">
+                <span>${lbl}</span>
+                <strong style="font-family:var(--mono)">${v.toFixed(0)}</strong>
+              </div>
+              <div class="zt-fbar-track"><div class="zt-fbar-fill" style="width:${Math.max(6, v)}%"></div></div>
+            </div>`;
+        })
+        .join("")}
+    </div>`;
+}
+
+function renderZtSectorGroups() {
+  const container = document.getElementById("ztSectorGroupsContainer");
+  const pillsWrap = document.getElementById("ztSectorQuickPills");
+  if (!container) return;
+
+  if (!latestLimitUpPayload) {
+    container.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:28px">正在同步全市场封板涨停股及板块归属...</div>`;
+    return;
+  }
+
+  const allGroups = buildEffectiveSectorGroups(latestLimitUpPayload);
+  if (!allGroups.some((g) => g.key === activeZtSelectedSector)) {
+    activeZtSelectedSector = "ALL";
+  }
+
+  // Render quick sector jump/filter pills
+  if (pillsWrap) {
+    const totalStocks = allGroups.reduce((acc, g) => acc + g.stocks.length, 0);
+    const pillsHtml = [
+      `<button type="button" class="zt-sector-pill ${activeZtSelectedSector === "ALL" ? "active" : ""}" data-zt-sec-pill="ALL">
+         🌐 全部涨停板块 <span class="pill-cnt">${allGroups.length}板块 / ${totalStocks}只</span>
+       </button>`
+    ];
+    allGroups.forEach((g) => {
+      const highCnt = g.stocks.filter((s) => (s.tier || s.continuation_tier) === "HIGH_PROB_SURGE").length;
+      const fireMark = highCnt > 0 ? `🔥` : "";
+      pillsHtml.push(
+        `<button type="button" class="zt-sector-pill ${activeZtSelectedSector === g.key ? "active" : ""}" data-zt-sec-pill="${escapeZtHtml(g.key)}">
+           ${fireMark}${escapeZtHtml(g.title)} <span class="pill-cnt">${g.sealed_count}</span>
+         </button>`
+      );
+    });
+    pillsWrap.innerHTML = pillsHtml.join("");
+    pillsWrap.querySelectorAll("[data-zt-sec-pill]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = btn.getAttribute("data-zt-sec-pill") || "ALL";
+        activeZtSelectedSector = activeZtSelectedSector === picked && picked !== "ALL" ? "ALL" : picked;
+        renderZtSectorGroups();
+      });
+    });
+  }
+
+  const visibleGroups = allGroups
+    .filter((g) => activeZtSelectedSector === "ALL" || g.key === activeZtSelectedSector)
+    .map((g) => ({
+      ...g,
+      filteredStocks: g.stocks.filter(matchesZtStockFilters)
+    }))
+    .filter((g) => g.filteredStocks.length > 0);
+
+  if (!visibleGroups.length) {
+    container.innerHTML = `
+      <div style="text-align:center;color:var(--text-muted);padding:32px;background:rgba(15,23,42,0.6);border-radius:12px;border:1px dashed rgba(148,163,184,0.25)">
+        当前筛选条件下暂无匹配的封板涨停股，可点击上方【全部封板股】或【🌐 全部涨停板块】恢复完整列表。
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = visibleGroups
+    .map((g) => {
+      const isHot = g.sealed_count >= 2 || g.avg_continuation_score >= 76;
+      const cardsHtml = g.filteredStocks
+        .map((s) => {
+          const tierVal = s.tier || s.continuation_tier || "NEUTRAL_WATCH";
+          const tierCn = s.tier_cn || s.continuation_tier_cn || tierVal;
+          const limitRule = Number(s.limit_pct_rule || s.limit_pct_type || 10);
+          const streakCnt = Number(s.streak_count || s.board_count || 1);
+          const streakLabel = s.zt_stats_label || s.streak_desc || `${streakCnt}板`;
+          const is20cm = limitRule >= 20;
+          const isMulti = streakCnt >= 2;
+          const scCls = scoreColorClass(tierVal);
+          const roleHtml = s.sector_role
+            ? `<span class="zt-role-badge">${escapeZtHtml(s.sector_role)}</span>`
+            : "";
+          const cmHtml = is20cm
+            ? `<span class="zt-20cm-badge">${limitRule}cm弹性</span>`
+            : "";
+          const subSectorTag =
+            activeZtGroupMode === "macro"
+              ? `<span class="zt-macro-badge">${escapeZtHtml(s.sector)}</span>`
+              : "";
+          const ratArr = s.rationale || s.bull_rationale || [];
+          const ratHtml = ratArr
+            .slice(0, 3)
+            .map((r) => `• ${escapeZtHtml(r)}`)
+            .join("<br/>");
+          const riskHtml =
+            Array.isArray(s.risk_flags) && s.risk_flags.length
+              ? `<div class="zt-risk-line">⚠️ ${escapeZtHtml(s.risk_flags[0])}</div>`
+              : "";
+          const uid = `zt-exp-${s.symbol.replace(/[^a-zA-Z0-9]/g, "")}`;
+          const floatCap = Number(s.float_mkt_cap_bn ?? s.float_cap_cny_bn ?? 0);
+          const winProb = Number(s.next_day_up_prob_pct ?? s.next_day_win_prob_pct ?? 50);
+          const expOpen = s.expected_next_open_range || s.expected_open_range || "";
+
+          return `
+          <div class="zt-stock-card tier-${tierVal}">
+            <div class="zt-stock-top">
+              <div>
+                <div class="zt-stock-ident">
+                  <span class="stock-name" style="font-size:0.98rem">${escapeZtHtml(s.name)}</span>
+                  <span class="stock-code">${escapeZtHtml(s.symbol)}</span>
+                  <span class="zt-streak-badge ${isMulti ? "multi" : ""}">${escapeZtHtml(streakLabel)}</span>
+                  ${cmHtml}
+                  ${roleHtml}
+                  ${subSectorTag}
+                </div>
+                <div style="font-size:0.76rem;color:#94a3b8;margin-top:3px;font-family:var(--mono)">
+                  涨停现价 <strong style="color:#ff6b7a">¥${Number(s.price).toFixed(2)} (+${Number(s.pct_chg).toFixed(2)}%)</strong>
+                  · 流通市值 ${floatCap.toFixed(1)}亿 · ${escapeZtHtml(s.board_shape)}
+                </div>
+              </div>
+              <div class="zt-score-box">
+                <div class="zt-score-num ${scCls}">${Number(s.continuation_score).toFixed(1)}<span style="font-size:0.72rem;font-weight:600">分</span></div>
+                <div style="font-size:0.7rem;color:#cbd5e1;font-family:var(--mono)">续涨胜率 ~${winProb.toFixed(0)}%</div>
+              </div>
+            </div>
+
+            <div class="zt-metrics-strip">
+              <div class="zt-m-item">
+                <span>首封 / 末封</span>
+                <strong>${escapeZtHtml(s.first_seal_time)}${s.last_seal_time && s.last_seal_time !== s.first_seal_time ? `/${escapeZtHtml(s.last_seal_time.slice(0, 5))}` : ""}</strong>
+              </div>
+              <div class="zt-m-item">
+                <span>买一封单额</span>
+                <strong style="color:#fda4af">${formatZtMoneyCnyMn(s.seal_funds_cny_mn)}</strong>
+              </div>
+              <div class="zt-m-item">
+                <span>封成比 / 封流比</span>
+                <strong>${Number(s.seal_to_turnover_pct).toFixed(1)}% / ${Number(s.seal_to_float_pct).toFixed(2)}%</strong>
+              </div>
+              <div class="zt-m-item">
+                <span>换手率 / 炸板</span>
+                <strong>${Number(s.turnover_rate_pct).toFixed(1)}% / ${s.broken_count}炸</strong>
+              </div>
+            </div>
+
+            <div class="zt-verdict-bar">
+              <span class="zt-tier-pill ${tierVal}">${escapeZtHtml(tierCn)}</span>
+              <span style="font-family:var(--mono);font-size:0.76rem;color:#fde68a">📈 次日预期: ${escapeZtHtml(expOpen)}</span>
+            </div>
+
+            <div class="zt-rationale-list">${ratHtml}</div>
+            ${riskHtml}
+
+            <button type="button" class="zt-detail-toggle" data-zt-toggle="${uid}">
+              📋 查看六维量化拆解 &amp; 次日集合竞价实操预案 ▾
+            </button>
+            <div class="zt-expand-box" id="${uid}">
+              ${renderFactorBarsHtml(s.factor_scores || s.factor_breakdown)}
+              <div style="color:#e2e8f0;line-height:1.5">
+                <strong style="color:#38bdf8">🎯 次日竞价与盘中预案：</strong>${escapeZtHtml(s.next_day_plan)}
+              </div>
+            </div>
+          </div>`;
+        })
+        .join("");
+
+      return `
+      <div class="zt-sector-group-card ${isHot ? "hot-cluster" : ""}">
+        <div class="zt-sector-group-head">
+          <div class="zt-sector-title-wrap">
+            <span class="zt-sector-title">【${escapeZtHtml(g.title)}】</span>
+            <span class="tag buy">封死涨停 ${g.sealed_count} 只</span>
+            ${g.broken_count > 0 ? `<span class="tag sell">炸板 ${g.broken_count} 只</span>` : `<span class="tag info">0 炸板铁封</span>`}
+            ${g.subBadge ? `<span class="zt-macro-badge">${escapeZtHtml(g.subBadge)}</span>` : ""}
+          </div>
+          <div class="zt-sector-stats">
+            <span>板块封板率 <strong class="${g.sector_seal_rate_pct >= 65 ? "pos" : ""}">${Number(g.sector_seal_rate_pct).toFixed(0)}%</strong></span>
+            <span>最高空间 <strong style="color:#fbbf24">${g.max_board_count}板</strong></span>
+            <span>板块总封单 <strong style="color:#fda4af">${formatZtMoneyCnyMn(g.total_seal_funds_cny_mn)}</strong></span>
+            <span>次日续涨均分 <strong style="color:#38bdf8">${Number(g.avg_continuation_score).toFixed(1)}</strong></span>
+          </div>
+        </div>
+        <div class="zt-stocks-in-sector">
+          ${cardsHtml}
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-zt-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-zt-toggle");
+      const box = id ? document.getElementById(id) : null;
+      if (box) {
+        const open = box.classList.toggle("open");
+        btn.innerHTML = open
+          ? "🔼 收起六维量化拆解 &amp; 次日预案"
+          : "📋 查看六维量化拆解 &amp; 次日集合竞价实操预案 ▾";
+      }
+    });
+  });
+}
+
+function renderZtPicksTable() {
+  const tbody = document.getElementById("ztPicksTableBody");
+  if (!tbody) return;
+  if (!latestLimitUpPayload) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px">正在计算全市场涨停股次日续涨概率排名...</td></tr>`;
+    return;
+  }
+
+  // Flatten all stocks from sectors and sort descending by continuation_score
+  const allStocks = [];
+  const secArr = latestLimitUpPayload.sectors || latestLimitUpPayload.sector_groups || [];
+  secArr.forEach((g) => {
+    (g.stocks || []).forEach((s) => allStocks.push(s));
+  });
+  allStocks.sort(
+    (a, b) =>
+      Number(b.continuation_score || 0) - Number(a.continuation_score || 0) ||
+      Number(b.seal_to_float_pct || 0) - Number(a.seal_to_float_pct || 0)
+  );
+
+  const filtered = allStocks.filter((s) => {
+    const tierVal = s.tier || s.continuation_tier;
+    if (activeZtPicksTier === "HIGH_ONLY") return tierVal === "HIGH_PROB_SURGE";
+    if (activeZtPicksTier === "GOOD_PLUS") {
+      return tierVal === "HIGH_PROB_SURGE" || tierVal === "GOOD_PREMIUM";
+    }
+    if (activeZtPicksTier === "TRAP_ONLY") {
+      return tierVal === "TRAP_CAUTION" || (Array.isArray(s.risk_flags) && s.risk_flags.length > 0);
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px">
+          当前档位下暂无标的，可切换【🔥+🔴 极高概率 + 看好高开池】或【📊 全部封板股续涨评分总榜】查看。
+        </td>
+      </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((s, idx) => {
+      const tierVal = s.tier || s.continuation_tier || "NEUTRAL_WATCH";
+      const tierCn = s.tier_cn || s.continuation_tier_cn || tierVal;
+      const scCls = scoreColorClass(tierVal);
+      const bd = s.factor_scores || s.factor_breakdown || {};
+      const limitRule = Number(s.limit_pct_rule || s.limit_pct_type || 10);
+      const streakCnt = Number(s.streak_count || s.board_count || 1);
+      const streakLabel = s.zt_stats_label || s.streak_desc || `${streakCnt}板`;
+      const floatCap = Number(s.float_mkt_cap_bn ?? s.float_cap_cny_bn ?? 0);
+      const winProb = Number(s.next_day_up_prob_pct ?? s.next_day_win_prob_pct ?? 50);
+      const expOpen = s.expected_next_open_range || s.expected_open_range || "";
+      const ratText = (s.rationale || s.bull_rationale || []).map((x) => `• ${escapeZtHtml(x)}`).join("<br/>");
+      const riskText =
+        Array.isArray(s.risk_flags) && s.risk_flags.length
+          ? `<div style="color:#fbbf24;margin-top:4px;font-size:0.74rem">⚠️ ${escapeZtHtml(s.risk_flags.join("；"))}</div>`
+          : "";
+
+      return `
+      <tr>
+        <td class="stock-cell">
+          <div class="stock-title">
+            <span style="font-family:var(--mono);font-weight:800;color:#fbbf24;margin-right:4px">#${idx + 1}</span>
+            <span class="stock-name">${escapeZtHtml(s.name)}</span>
+            <span class="stock-code">${escapeZtHtml(s.symbol)}</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">
+            ${s.sector_role ? `<span class="zt-role-badge">${escapeZtHtml(s.sector_role)}</span>` : ""}
+            ${limitRule >= 20 ? `<span class="zt-20cm-badge">${limitRule}cm</span>` : ""}
+            <span class="sub-Zone">现价 ¥${Number(s.price).toFixed(2)} (+${Number(s.pct_chg).toFixed(2)}%)</span>
+          </div>
+        </td>
+        <td>
+          <div style="font-weight:700;color:#f8fafc">${escapeZtHtml(s.sector)}</div>
+          <span class="sub-Zone">${escapeZtHtml(s.macro_theme || "")}</span>
+          <div style="margin-top:4px"><span class="zt-streak-badge ${streakCnt >= 2 ? "multi" : ""}">${escapeZtHtml(streakLabel)}</span></div>
+        </td>
+        <td style="font-family:var(--mono);font-size:0.78rem;line-height:1.5">
+          <div>首封 <strong>${escapeZtHtml(s.first_seal_time)}</strong> · ${escapeZtHtml(s.board_shape)}</div>
+          <div>封单 <strong style="color:#fda4af">${formatZtMoneyCnyMn(s.seal_funds_cny_mn)}</strong> (封成比 ${Number(s.seal_to_turnover_pct).toFixed(1)}%)</div>
+          <div>换手 <strong>${Number(s.turnover_rate_pct).toFixed(1)}%</strong> · 炸板 ${s.broken_count} 次 · 流通 ${floatCap.toFixed(1)}亿</div>
+        </td>
+        <td>
+          <div class="zt-score-num ${scCls}" style="font-size:1.18rem">${Number(s.continuation_score).toFixed(1)} 分</div>
+          <div style="margin:4px 0"><span class="zt-tier-pill ${tierVal}">${escapeZtHtml(tierCn)}</span></div>
+          <span class="sub-Zone">预估次日续涨胜率 <strong>~${winProb.toFixed(0)}%</strong></span>
+        </td>
+        <td style="font-family:var(--mono);font-size:0.75rem;color:#cbd5e1;line-height:1.55">
+          <div>封单硬度: <strong>${Number(bd.seal_strength ?? bd.seal_hardness_score ?? 0).toFixed(0)}</strong> ｜ 首封定力: <strong>${Number(bd.seal_timing ?? bd.seal_timing_score ?? 0).toFixed(0)}</strong></div>
+          <div>换手结构: <strong>${Number(bd.chip_turnover ?? bd.turnover_structure_score ?? 0).toFixed(0)}</strong> ｜ 板块共振: <strong>${Number(bd.sector_synergy ?? bd.sector_synergy_score ?? 0).toFixed(0)}</strong></div>
+          <div>连板基因: <strong>${Number(bd.streak_momentum ?? bd.streak_momentum_score ?? 0).toFixed(0)}</strong> ｜ 容量适配: <strong>${Number(bd.cap_elasticity ?? bd.cap_liquidity_score ?? 0).toFixed(0)}</strong></div>
+        </td>
+        <td style="font-family:var(--mono);font-weight:700;color:#fde68a;font-size:0.82rem">
+          ${escapeZtHtml(expOpen)}
+        </td>
+        <td style="font-size:0.78rem;color:#cbd5e1;max-width:290px;line-height:1.45">
+          <div>${ratText}</div>
+          ${riskText}
+        </td>
+        <td style="font-size:0.78rem;color:#e2e8f0;max-width:270px;line-height:1.48">
+          ${escapeZtHtml(s.next_day_plan)}
+        </td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function renderZtStrategyPillars(pillars) {
+  const grid = document.getElementById("ztStrategyPillarsGrid");
+  if (!grid) return;
+  const list = Array.isArray(pillars) && pillars.length ? pillars : DEFAULT_STRATEGY_PILLARS;
+  grid.innerHTML = list
+    .map(
+      (p) => {
+        const wText = p.weight_label || (p.weight_pct ? `权重 ${p.weight_pct}%` : "核心因子");
+        const metricText = p.core_metrics || p.core_metric || "";
+        const bullText = p.bullish_logic || p.bullish_standard || "";
+        return `
+      <div class="zt-pillar-card">
+        <div class="zt-pillar-head">
+          <strong style="font-size:0.95rem;color:#f8fafc">${escapeZtHtml(p.title)}</strong>
+          <span class="zt-pillar-weight">${escapeZtHtml(wText)}</span>
+        </div>
+        <div style="font-family:var(--mono);font-size:0.75rem;color:#38bdf8;background:rgba(56,189,248,0.1);padding:5px 8px;border-radius:6px">
+          核心观测指标：${escapeZtHtml(metricText)}
+        </div>
+        <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.48">
+          <strong style="color:#fda4af">🔴 看涨高溢价特征：</strong>${escapeZtHtml(bullText)}
+        </div>
+        <div style="font-size:0.78rem;color:#94a3b8;line-height:1.45;margin-top:auto;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.18)">
+          <strong style="color:#34d399">⚠️ 风险折价信号：</strong>${escapeZtHtml(p.trap_warning)}
+        </div>
+      </div>`;
+      }
+    )
+    .join("");
+}
+
+function applyLimitUpPayload(data) {
+  if (!data) return;
+  latestLimitUpPayload = data;
+  const secArr = data.sectors || data.sector_groups || [];
+
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && v !== undefined && v !== null) el.textContent = String(v);
+  };
+
+  setTxt("ztSessionLabel", `${data.trade_date || "--"} · ${data.market_session_label || data.market_phase || ""}`);
+  setTxt("ztSourceBadge", data.data_source || data.source || "东方财富涨停池 + 腾讯LV1五档");
+  setTxt("ztLastUpdated", (data.generated_at || "").split(" ")[1] || data.generated_at || "--");
+
+  setTxt("ztValSealedCount", `${data.total_sealed_count || 0} 只`);
+  setTxt("ztSubSealedBreakup", `首板 ${data.first_board_count || 0} 只 · 连板 ${data.multi_board_count || 0} 只 · 20cm ${data.board_20cm_count ?? data.cm20_sealed_count ?? 0} 只`);
+
+  const srEl = document.getElementById("ztValSealRate");
+  if (srEl) {
+    const sr = Number(data.market_seal_rate_pct ?? data.overall_seal_rate_pct ?? 0);
+    srEl.className = `us-idx-val ${sr >= 60 ? "pos" : sr < 50 ? "neg" : ""}`;
+    srEl.textContent = `${sr.toFixed(1)}%`;
+  }
+  setTxt("ztSubBrokenCount", `炸板未回封 ${data.total_broken_count || 0} 只`);
+
+  setTxt("ztValMaxBoard", `${data.max_streak_count ?? data.max_board_height ?? 1} 连板`);
+  const leadersRaw = data.max_streak_stocks || data.max_board_stocks || [];
+  const leaders = Array.isArray(leadersRaw) && leadersRaw.length
+    ? leadersRaw.join("、")
+    : "首板博弈";
+  setTxt("ztSubMaxBoardNames", `高度标杆: ${leaders}`);
+
+  setTxt("ztValHighProbCount", `${data.high_prob_count || 0} 只`);
+  setTxt("ztSubGoodPremCount", `🔴 另有看好高开溢价 ${data.good_premium_count || 0} 只`);
+
+  setTxt("ztValRegime", `${data.market_emotion_label || data.market_regime_cn || "--"} (${Number(data.market_emotion_score ?? data.sentiment_temperature ?? 50).toFixed(0)}℃)`);
+  setTxt("ztSubSectorCount", `分布于 ${secArr.length} 个细分股票板块`);
+
+  setTxt("ztMarketSummaryText", `🔥 ${data.executive_summary || data.market_summary || ""}`);
+  setTxt("cntZtSectors", `${secArr.length}个板块`);
+  setTxt("cntZtHighProb", `${data.high_prob_count || 0}只极高胜率`);
+
+  renderZtSectorGroups();
+  renderZtPicksTable();
+  renderZtStrategyPillars(data.strategy_pillars);
+}
+
+async function syncLimitUpWithBackend(options = {}) {
+  if (isSyncingLimitUp) return;
+  isSyncingLimitUp = true;
+  const btn = document.getElementById("btnManualRefreshLimitUp");
+  const isManual = options.reason === "manual";
+  if (btn && isManual) {
+    btn.textContent = "⏳ 正在拉取全市场封板池 & 六维验算...";
+  }
+  try {
+    const url = options.force ? "/api/limit-up/refresh" : "/api/limit-up";
+    const method = options.force ? "POST" : "GET";
+    const res = await fetch(url, { method, cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      applyLimitUpPayload(data);
+      resetZtCountdownTimer();
+      if (btn && isManual) {
+        btn.textContent = `✅ 已刷新 (${data.total_sealed_count}只封板 · ${data.high_prob_count}只极高概率续涨)`;
+        setTimeout(() => {
+          btn.textContent = "🔄 立即手动刷新封板池";
+        }, 2800);
+      }
+      return;
+    }
+    if (btn && isManual) {
+      btn.textContent = `⚠️ 刷新返回 HTTP ${res.status}，请检查后端服务`;
+      setTimeout(() => {
+        btn.textContent = "🔄 立即手动刷新封板池";
+      }, 3000);
+    }
+  } catch (_) {
+    renderZtStrategyPillars(DEFAULT_STRATEGY_PILLARS);
+    if (btn && isManual) {
+      btn.textContent = "💡 请运行 ./quant.sh start 启动实时引擎";
+      setTimeout(() => {
+        btn.textContent = "🔄 立即手动刷新封板池";
+      }, 3000);
+    }
+  } finally {
+    isSyncingLimitUp = false;
+  }
+}
+
+document.querySelectorAll("#ztGroupModeTabs .tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#ztGroupModeTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeZtGroupMode = btn.getAttribute("data-zt-group-mode") || "industry";
+    activeZtSelectedSector = "ALL";
+    renderZtSectorGroups();
+  });
+});
+
+document.querySelectorAll("#ztStockFilterTabs .tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#ztStockFilterTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeZtFilter = btn.getAttribute("data-zt-filter") || "ALL";
+    renderZtSectorGroups();
+  });
+});
+
+const ztSearchEl = document.getElementById("ztSearchInput");
+if (ztSearchEl) {
+  ztSearchEl.addEventListener("input", (e) => {
+    activeZtSearchQuery = (e.target.value || "").trim();
+    renderZtSectorGroups();
+  });
+}
+
+document.querySelectorAll("#ztPicksTierTabs .tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#ztPicksTierTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeZtPicksTier = btn.getAttribute("data-zt-picks-tier") || "HIGH_ONLY";
+    renderZtPicksTable();
+  });
+});
+
+const ztIntervalSel = document.getElementById("ztRefreshIntervalSelect");
+if (ztIntervalSel) {
+  ztIntervalSel.addEventListener("change", (e) => {
+    ztAutoRefreshSeconds = Math.max(0, Number(e.target.value || 1800));
+    resetZtCountdownTimer();
+  });
+}
+
+const btnManualRefreshLimitUp = document.getElementById("btnManualRefreshLimitUp");
+if (btnManualRefreshLimitUp) {
+  btnManualRefreshLimitUp.addEventListener("click", () => {
+    syncLimitUpWithBackend({ force: true, reason: "manual" });
+  });
+}
+
+renderZtStrategyPillars(DEFAULT_STRATEGY_PILLARS);
+startZtAutoRefreshLoop();
+
 function syncViewFromHash() {
-  if (ANALYTICS_HASHES.has(window.location.hash)) {
+  if (LIMITUP_HASHES.has(window.location.hash)) {
+    if (currentActiveView !== "limit-up") {
+      switchView("limit-up", { updateHash: false, scrollTop: false });
+    }
+  } else if (ANALYTICS_HASHES.has(window.location.hash)) {
     if (currentActiveView !== "analytics") {
       switchView("analytics", { updateHash: false, scrollTop: false });
     }
@@ -2693,7 +3445,9 @@ function syncViewFromHash() {
   }
 }
 
-if (ANALYTICS_HASHES.has(window.location.hash)) {
+if (LIMITUP_HASHES.has(window.location.hash)) {
+  switchView("limit-up", { updateHash: false, scrollTop: false });
+} else if (ANALYTICS_HASHES.has(window.location.hash)) {
   switchView("analytics", { updateHash: false, scrollTop: false });
 } else if (US_HASHES.has(window.location.hash)) {
   switchView("us-trading", { updateHash: false, scrollTop: false });
@@ -2705,5 +3459,6 @@ if (ANALYTICS_HASHES.has(window.location.hash)) {
 window.addEventListener("hashchange", syncViewFromHash);
 
 syncWithBackend();
+syncLimitUpWithBackend({ force: false });
 syncUsMarketWithBackend();
 syncAnalyticsWithBackend();

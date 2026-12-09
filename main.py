@@ -51,6 +51,9 @@ def main() -> None:
     p_hk.add_argument("--price", type=float, default=None, help="可选：输入模拟现价 (HKD) 推演对应动态买卖点位")
     p_hk.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接港交所实时行情)")
 
+    p_zt = sub.add_parser("limit-up", help="扫描当日当前全市场 A 股封板涨停股（按板块分组）并评估次日续涨概率")
+    p_zt.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接沪深实时涨停股池)")
+
     p_da = sub.add_parser("decision-analytics", help="查看本地持久化决策数仓 (Parquet+DuckDB)、后验胜率与五因子回归分析报告")
     p_da.add_argument("--scope", type=str, default="ALL", choices=["ALL", "AH", "US"], help="分析范围: ALL / AH / US")
     p_da.add_argument("--backfill-days", type=int, default=0, help="回溯生成近 N 个历史交易日 PIT 决策样本并回填 T+1/T+3/T+5 收益")
@@ -169,6 +172,31 @@ def main() -> None:
                 f"  - {lv.badge_cn} {lv.label:<20}: {lv.price_hkd:>6.2f} HKD "
                 f"(距现价 {lv.diff_from_last_pct:>+6.2f}% | 扣费净空间 {lv.net_edge_after_fee_pct:>+6.2f}%) -> {lv.trigger_condition}"
             )
+        return
+
+    if args.command == "limit-up":
+        orch = QuantWorkflowOrchestrator(settings=settings, prefer_live_data=not args.offline)
+        res = orch.run_limit_up_analysis(force_refresh=True)
+        print("🔥 【Quant-AH · A股全市场实时封板涨停池与次日续涨概率精选】")
+        print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        print(f"• 交易日与时段：{res.trade_date} | {res.market_session_label} | 情绪: {res.market_emotion_label}")
+        print(
+            f"• 全市场封板概览：共 {res.total_sealed_count} 只封死涨停 | 炸板 {res.total_broken_count} 只 | "
+            f"封板率 {res.market_seal_rate_pct:.1f}% | 最高空间 {res.max_streak_count} 连板"
+        )
+        print(f"• 综述：{res.executive_summary}")
+        print("\n🚀 次日极大可能继续上涨前排精选 (Top 8)：")
+        for idx, c in enumerate(res.top_candidates[:8], start=1):
+            print(
+                f"  {idx:>2}. {c.symbol} {c.name:<6} [{c.sector}] {c.zt_stats_label} | "
+                f"封单 {c.seal_funds_cny_mn:>6.1f}百万 (封成比 {c.seal_to_turnover_pct:>5.1f}%) | "
+                f"首封 {c.first_seal_time[:5]} | 换手 {c.turnover_rate_pct:>5.1f}% | "
+                f"{c.tier_cn} ({c.continuation_score:.1f}分 · 预估胜率 {c.next_day_up_prob_pct:.0f}%)"
+            )
+        print(f"\n🧭 按行业板块分布（共 {len(res.sectors)} 个板块）：")
+        for g in res.sectors[:10]:
+            names = "、".join(f"{s.name}({s.zt_stats_label})" for s in g.stocks[:5])
+            print(f"  - 【{g.sector}】({g.sealed_count}家封板 / 均分 {g.avg_continuation_score:.1f}) -> {names}")
         return
 
     if args.command == "decision-analytics":

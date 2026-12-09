@@ -566,6 +566,70 @@ def test_hk1347_standalone_engine_tick_alignment_and_api(tmp_path: Path) -> None
     assert "hk1347.html" in r_index.text
 
 
+def test_a_share_limit_up_sector_grouping_and_continuation_strategy(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "zt_state.db",
+        parquet_dir=tmp_path / "zt_parquet",
+        reports_dir=tmp_path / "zt_reports",
+    )
+
+    res = orch.run_limit_up_analysis(force_refresh=True)
+    payload = res.model_dump(mode="json")
+
+    # 1. Verify 30-minute default auto-refresh & sector grouping completeness
+    assert payload["auto_refresh_seconds"] == 1800
+    assert payload["total_sealed_count"] == 5
+    assert len(payload["sectors"]) == 3
+    assert len(payload["strategy_pillars"]) == 6
+
+    grouped_total = sum(g["sealed_count"] for g in payload["sectors"])
+    assert grouped_total == payload["total_sealed_count"]
+
+    # Semiconductor sector has 2 sealed stocks in offline fixture
+    semi_groups = [g for g in payload["sectors"] if g["sector"] == "半导体"]
+    assert len(semi_groups) == 1
+    assert semi_groups[0]["sealed_count"] == 2
+
+    # 2. Verify 6-factor continuation strategy separates true leaders from late/high-turnover traps
+    by_sym = {
+        s["symbol"]: s
+        for g in payload["sectors"]
+        for s in g["stocks"]
+    }
+    assert "300474.SZ" in by_sym
+    assert "600860.SH" in by_sym
+
+    leader = by_sym["300474.SZ"]
+    trap = by_sym["600860.SH"]
+    assert leader["tier"] == "HIGH_PROB_SURGE"
+    assert leader["continuation_score"] >= 77.0
+    assert leader["next_day_up_prob_pct"] > trap["next_day_up_prob_pct"]
+    assert leader["limit_pct_rule"] == 20
+
+    # Late sneak seal (14:38) + >31% turnover + 3 breaks must be vetoed into TRAP_CAUTION
+    assert trap["tier"] == "TRAP_CAUTION"
+    assert trap["continuation_score"] < 53.0
+    assert len(trap["risk_flags"]) >= 2
+
+    # 3. Verify FastAPI endpoints and Frontend Workspace markup
+    client = TestClient(create_app(orch))
+    r_zt = client.get("/api/limit-up")
+    assert r_zt.status_code == 200
+    assert r_zt.json()["total_sealed_count"] == payload["total_sealed_count"]
+
+    r_zt_refresh = client.post("/api/limit-up/refresh")
+    assert r_zt_refresh.status_code == 200
+    assert len(r_zt_refresh.json()["top_candidates"]) >= 1
+
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    assert 'id="view-limit-up"' in r_home.text
+    assert 'id="ztRefreshIntervalSelect"' in r_home.text
+    assert 'id="btnManualRefreshLimitUp"' in r_home.text
+
+
+
 
 
 

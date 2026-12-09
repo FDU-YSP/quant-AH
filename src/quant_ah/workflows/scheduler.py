@@ -17,6 +17,7 @@ from quant_ah.data.news_provider import NewsAnnouncementProvider
 from quant_ah.data.storage import MarketParquetStore, StateStore
 from quant_ah.data.universe import SecurityMaster
 from quant_ah.hk1347 import HK1347AnalysisResult, HK1347QuantEngine
+from quant_ah.limit_up import AShareLimitUpEngine, LimitUpDashboardResponse
 from quant_ah.notifier.dispatcher import SignalNotifier
 from quant_ah.review.engine import PostMarketReviewEngine
 from quant_ah.strategy.synthesizer import SignalSynthesizer
@@ -75,6 +76,7 @@ class QuantWorkflowOrchestrator:
             self.news_provider,
             prefer_live=prefer_live_data,
         )
+        self.limit_up_engine = AShareLimitUpEngine(prefer_live=prefer_live_data)
         self.review_engine = PostMarketReviewEngine(
             self.settings,
             self.universe,
@@ -193,6 +195,17 @@ class QuantWorkflowOrchestrator:
             as_of=as_of or datetime.now(),
             force_refresh=force_refresh,
             override_price=override_price,
+        )
+
+    def run_limit_up_analysis(
+        self,
+        as_of: datetime | None = None,
+        force_refresh: bool = False,
+    ) -> LimitUpDashboardResponse:
+        """Scans all currently sealed A-share limit-up stocks by sector and scores next-day continuation probability."""
+        return self.limit_up_engine.analyze(
+            as_of=as_of or datetime.now(),
+            force_refresh=force_refresh,
         )
 
     def run_pre_market_brief(
