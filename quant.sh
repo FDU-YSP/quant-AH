@@ -25,15 +25,24 @@ CONDA_ENV="${QUANT_CONDA_ENV:-d2l}"
 
 mkdir -p "${RUN_DIR}" "${LOG_DIR}"
 
-# 解析 Conda 环境中的 Python 解释器路径（避免 conda run 包裹层产生孤儿进程）
+# 解析 Python 解释器路径（兼顾新电脑本地 .venv/venv、Conda 环境与当前激活环境）
 resolve_python() {
+  if [[ -n "${QUANT_PYTHON:-}" && -x "${QUANT_PYTHON}" ]]; then
+    echo "${QUANT_PYTHON}"
+    return 0
+  fi
   local candidates=(
+    "${ROOT_DIR}/.venv/bin/python"
+    "${ROOT_DIR}/venv/bin/python"
     "${HOME}/.conda/envs/${CONDA_ENV}/bin/python"
     "/opt/miniconda3/envs/${CONDA_ENV}/bin/python"
     "/opt/anaconda3/envs/${CONDA_ENV}/bin/python"
     "${HOME}/miniconda3/envs/${CONDA_ENV}/bin/python"
     "${HOME}/anaconda3/envs/${CONDA_ENV}/bin/python"
   )
+  if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+    candidates=("${VIRTUAL_ENV}/bin/python" "${candidates[@]}")
+  fi
   for c in "${candidates[@]}"; do
     if [[ -x "${c}" ]]; then
       echo "${c}"
@@ -48,11 +57,15 @@ resolve_python() {
       return 0
     fi
   fi
+  if [[ -n "${CONDA_PREFIX:-}" && -x "${CONDA_PREFIX}/bin/python" ]]; then
+    echo "${CONDA_PREFIX}/bin/python"
+    return 0
+  fi
   if command -v python3 >/dev/null 2>&1; then
     command -v python3
     return 0
   fi
-  echo "ERROR: 未找到可用的 Python 解释器（请确认 Conda 环境 ${CONDA_ENV} 已创建）。" >&2
+  echo "ERROR: 未找到可用的 Python 解释器（请先创建 .venv 或 Conda 环境并执行 pip install -r requirements.txt）。" >&2
   exit 1
 }
 

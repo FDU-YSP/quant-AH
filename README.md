@@ -72,9 +72,21 @@
 
 ## 3. 环境安装与单模块手动运行命令
 
-### 3.1 环境与依赖安装（Conda: `d2l`）
+### 3.1 环境与依赖安装（支持新电脑 `venv` 或 `Conda` 一键迁移）
+
+要求 **Python >= 3.11**，所有显式与底层运行时依赖均已完整声明在 [`requirements.txt`](./requirements.txt) 与 [`pyproject.toml`](./pyproject.toml) 中：
+
 ```bash
-conda run -n d2l pip install -r requirements.txt
+# 方式 A（推荐 · 任意新电脑标准虚拟环境，无需安装 Conda）
+python3 -m venv .venv
+./.venv/bin/pip install -U pip
+./.venv/bin/pip install -r requirements.txt
+./quant.sh start   # quant.sh 会自动识别项目目录下的 .venv/bin/python
+
+# 方式 B（Conda 环境：新建独立环境或复用已有 d2l 环境）
+conda create -n quant-ah python=3.11 -y
+conda run -n quant-ah pip install -r requirements.txt
+QUANT_CONDA_ENV=quant-ah ./quant.sh start
 ```
 
 ### 3.2 前台调试启动与手动退出
