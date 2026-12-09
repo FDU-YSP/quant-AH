@@ -1069,9 +1069,10 @@
             <span class="mini-kpi">数据源：<strong id="ztSourceBadge">东方财富涨停池 + 腾讯LV1五档封单核验</strong></span>
             <span class="mini-kpi">上次刷新：<strong id="ztLastUpdated">--:--:--</strong></span>
             <span class="mini-kpi zt-countdown-chip">⏱️ 自动刷新：<strong id="ztCountdownText">30:00</strong></span>
+            <span class="mini-kpi">本地归档：<strong id="ztSavedArchiveBadge">0 批</strong></span>
           </div>
         </div>
-        <div class="action-row">
+        <div class="action-row zt-cmd-actions">
           <select id="ztRefreshIntervalSelect" class="sector-select" aria-label="涨停池自动刷新间隔">
             <option value="1800" selected>⏰ 每 30 分钟自动刷新 (默认)</option>
             <option value="600">⚡ 每 10 分钟自动刷新</option>
@@ -1081,8 +1082,33 @@
           <button type="button" id="btnManualRefreshLimitUp" class="btn limitup-primary-btn">
             🔄 立即手动刷新封板池
           </button>
+          <input
+            type="text"
+            id="ztSaveNoteInput"
+            class="search-input zt-note-input"
+            placeholder="复盘备注(选填，如:收盘封板)"
+            aria-label="保存涨停快照备注"
+          />
+          <button
+            type="button"
+            id="btnSaveLimitUpSnapshot"
+            class="btn limitup-save-btn"
+            title="将当前全市场涨停股、所属板块、封单换手与次日续涨评分持久化保存到本地 data/limit_up/ 目录，供第二天复盘对比验证"
+          >
+            💾 保存涨停池到本地 (次日复盘)
+          </button>
         </div>
       </section>
+
+      <!-- Local Snapshot Persistence Feedback Strip -->
+      <div class="zt-save-confirm-bar" id="ztSaveConfirmBanner" style="display:none">
+        <div class="zt-save-confirm-main" id="ztSaveConfirmText"></div>
+        <div class="zt-save-confirm-actions">
+          <button type="button" class="btn small-action-btn" id="btnJumpToZtArchive">
+            🗂️ 查看归档 &amp; 次日复盘对比 →
+          </button>
+        </div>
+      </div>
 
       <!-- 5 Core Limit-Up Sentiment & Continuation KPIs -->
       <div class="zt-kpi-grid" style="margin-top:14px">
@@ -1120,13 +1146,16 @@
         </div>
       </div>
 
-      <!-- 3 Sub-Tabs inside Limit-Up Workspace -->
+      <!-- 4 Sub-Tabs inside Limit-Up Workspace -->
       <div class="trading-subtabs zt-subtabs" role="tablist" aria-label="A股涨停子功能切换" style="margin-top:16px">
         <button type="button" class="zt-subtab-btn active" data-zt-subtab="sectors">
           🧭 按板块区分展示涨停股 <span class="subtab-count" id="cntZtSectors">0个板块</span>
         </button>
         <button type="button" class="zt-subtab-btn" data-zt-subtab="picks">
           🚀 次日极大可能继续上涨精选榜 <span class="subtab-count" id="cntZtHighProb">0只精选</span>
+        </button>
+        <button type="button" class="zt-subtab-btn" data-zt-subtab="archive">
+          🗂️ 本地持久化归档 &amp; 次日复盘验证 <span class="subtab-count" id="cntZtArchives">0批</span>
         </button>
         <button type="button" class="zt-subtab-btn" data-zt-subtab="strategy">
           📐 次日续涨六维策略梳理 &amp; 排雷铁律 <span class="subtab-count">6维+4排雷</span>
@@ -1201,7 +1230,141 @@
         </section>
       </div>
 
-      <!-- SUB-PANEL 3: 6-FACTOR NEXT-DAY CONTINUATION STRATEGY GUIDE -->
+      <!-- SUB-PANEL 3: LOCAL PERSISTENT SNAPSHOT ARCHIVE & NEXT-DAY T+1 REVIEW VERIFICATION -->
+      <div id="zt-subpanel-archive" class="zt-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header zt-filter-header">
+            <div>
+              <div class="section-title">🗂️ 涨停池本地持久化归档 &amp; 次日 (T+1) 真实行情对比复盘验证台</div>
+              <div class="section-sub">点击「💾 保存涨停池到本地」将全市场封板股、所属板块与次日续涨预测同时写入本地 Parquet / Excel-CSV / JSON / Markdown，次日一键拉取真实开盘、冲高、收盘与连板结果自动核验模型准度</div>
+            </div>
+            <div class="filter-bar">
+              <select id="ztSnapshotSelect" class="sector-select" aria-label="选择本地已保存的涨停快照批次" style="min-width:290px">
+                <option value="">暂无已保存快照（请点击保存涨停池到本地）</option>
+              </select>
+              <button type="button" id="btnSaveFromArchiveTab" class="btn limitup-save-btn">
+                💾 保存当前涨停池快照
+              </button>
+              <button type="button" id="btnVerifyLimitUpSnapshot" class="btn limitup-verify-btn">
+                🔍 拉取最新行情对比验证
+              </button>
+              <button type="button" id="btnExportLimitUpCsv" class="btn">
+                📥 导出复盘 CSV (Excel)
+              </button>
+              <button type="button" id="btnDeleteLimitUpSnapshot" class="btn" title="删除当前选中的快照批次">
+                🗑️ 删除批次
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Archive & Verification Summary KPIs -->
+          <div class="us-index-grid" style="margin-top:4px;margin-bottom:14px">
+            <div class="us-index-card">
+              <div class="us-idx-head"><span>选中快照日期 &amp; 规模</span><span class="us-idx-code">SNAPSHOT</span></div>
+              <div class="us-idx-val" style="font-size:1.25rem" id="ztArcValMeta">未选择快照</div>
+              <div class="us-idx-chg" id="ztArcSubMeta" style="color:var(--text-muted)">点击上方「保存涨停池到本地」创建归档</div>
+            </div>
+            <div class="us-index-card">
+              <div class="us-idx-head"><span>复盘对比核验状态</span><span class="us-idx-code">VERIFY</span></div>
+              <div class="us-idx-val" style="font-size:1.2rem" id="ztArcValStatus">--</div>
+              <div class="us-idx-chg" id="ztArcSubStatus" style="color:var(--text-muted)">等待执行行情对比验证</div>
+            </div>
+            <div class="us-index-card zt-highlight-card">
+              <div class="us-idx-head"><span>🔥 极高概率组(≥77分) 次日实测</span><span class="us-idx-code">TOP TIER T+1</span></div>
+              <div class="us-idx-val pos" style="font-size:1.25rem" id="ztArcValHighTier">--</div>
+              <div class="us-idx-chg" id="ztArcSubHighTier" style="color:#fda4af">次日开盘 / 冲高 / 收盘表现</div>
+            </div>
+            <div class="us-index-card">
+              <div class="us-idx-head"><span>全池次日红盘率 &amp; 连板晋级</span><span class="us-idx-code">WIN &amp; SEAL</span></div>
+              <div class="us-idx-val" style="font-size:1.25rem" id="ztArcValOverall">--</div>
+              <div class="us-idx-chg" id="ztArcSubOverall" style="color:var(--text-muted)">全市场封板股次日平均溢价</div>
+            </div>
+          </div>
+
+          <!-- Local Persistent Files Strip -->
+          <div class="zt-files-box" id="ztArcFilePathsBox">
+            <span>📁 <strong>本地持久化存储目录：</strong><code>data/limit_up/</code>（保存后自动生成列式数仓 <code>limit_up_snapshots.parquet</code>、Excel可直接打开的 <code>daily/YYYY-MM-DD_limit_up_snapshot.csv</code> 与复盘报告 <code>.md</code>）</span>
+          </div>
+
+          <!-- Tier Prediction vs Actual Scorecard Table -->
+          <div style="margin-top:16px">
+            <div style="font-size:0.94rem;font-weight:800;color:#f8fafc;margin-bottom:8px">
+              📊 四档续涨评级预测 vs 次日真实行情分层检验表（验证高评分精选是否显著跑赢低分陷阱板）
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>保存时预测分层 (Tier)</th>
+                    <th>快照股数 (已核验)</th>
+                    <th>预测续涨均分</th>
+                    <th>次日实际平均开盘</th>
+                    <th>次日盘中平均最高冲高</th>
+                    <th>次日平均收盘(或现价)</th>
+                    <th>次日红盘上涨胜率</th>
+                    <th>次日成功晋级连板数 (晋级率)</th>
+                  </tr>
+                </thead>
+                <tbody id="ztVerifyTierTableBody">
+                  <tr>
+                    <td colspan="8" style="text-align:center;color:var(--text-muted);padding:18px">
+                      暂无已保存快照，请点击右上角【💾 保存涨停池到本地 (次日复盘)】保存今日封板涨停股数据。
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sector Verification Filter Strip + Stock-by-Stock Comparison Table -->
+          <div style="margin-top:18px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px">
+              <div style="font-size:0.94rem;font-weight:800;color:#f8fafc">
+                🔎 逐股复盘对比明细表：第 1 天封板快照 vs 第 2 天真实开盘 / 冲高 / 收盘验证
+              </div>
+              <div class="filter-bar">
+                <select id="ztVerifyTierFilter" class="sector-select" aria-label="按预测分层筛选复盘明细">
+                  <option value="ALL">全部预测分层</option>
+                  <option value="HIGH_PROB_SURGE">🔥 仅看极高概率续涨 (≥77分)</option>
+                  <option value="GOOD_PLUS">🔥+🔴 极高概率 + 看好高开 (≥66分)</option>
+                  <option value="TRAP_CAUTION">⚠️ 仅看一日游高危排雷组 (&lt;53分)</option>
+                </select>
+                <select id="ztVerifySectorFilter" class="sector-select" aria-label="按股票板块筛选复盘明细">
+                  <option value="ALL">全部涨停板块</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="zt-sector-pills" id="ztVerifySectorPills" style="margin-bottom:10px"></div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>股票代码 / 名称</th>
+                    <th>所属板块 &amp; 保存时连板</th>
+                    <th>保存时封板快照 (封板价 / 首封 / 封单 / 换手)</th>
+                    <th>保存时模型评级 &amp; 预计次日开盘</th>
+                    <th>次日实际开盘</th>
+                    <th>次日盘中最高 / 最低</th>
+                    <th>次日收盘(或现价)表现</th>
+                    <th>次日复盘对比结论</th>
+                  </tr>
+                </thead>
+                <tbody id="ztVerifyStocksTableBody">
+                  <tr>
+                    <td colspan="8" style="text-align:center;color:var(--text-muted);padding:20px">
+                      保存快照后即可在此逐只对比每只封板股的预测表现与第二天真实走势。
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 4: 6-FACTOR NEXT-DAY CONTINUATION STRATEGY GUIDE -->
       <div id="zt-subpanel-strategy" class="zt-subpanel">
         <section class="section" style="padding-top:10px">
           <div class="section-header">
@@ -1241,6 +1404,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=6.6"></script>
+  <script src="app.js?v=6.7"></script>
 </body>
 </html>

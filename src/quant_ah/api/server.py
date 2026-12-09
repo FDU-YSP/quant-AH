@@ -294,6 +294,40 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
         res = orch.run_limit_up_analysis(force_refresh=True)
         return res.model_dump(mode="json")
 
+    @app.get("/api/limit-up/snapshots")
+    def list_limit_up_snapshots() -> dict:
+        return orch.limit_up_store.list_snapshots()
+
+    @app.get("/api/limit-up/snapshots/detail")
+    def get_limit_up_snapshot_detail(snapshot_id: str | None = None) -> dict:
+        return orch.limit_up_store.get_snapshot_detail(snapshot_id=snapshot_id)
+
+    @app.post("/api/limit-up/snapshots/save")
+    def save_limit_up_snapshot_api(
+        note: str = "",
+        force_refresh: bool = False,
+    ) -> dict:
+        return orch.save_limit_up_snapshot(note=note, force_refresh=force_refresh)
+
+    @app.post("/api/limit-up/snapshots/verify")
+    def verify_limit_up_snapshot_api(snapshot_id: str | None = None) -> dict:
+        return orch.verify_limit_up_snapshot(snapshot_id=snapshot_id)
+
+    @app.delete("/api/limit-up/snapshots/{snapshot_id}")
+    def delete_limit_up_snapshot_api(snapshot_id: str) -> dict:
+        res = orch.limit_up_store.delete_snapshot(snapshot_id)
+        res["snapshots_overview"] = orch.limit_up_store.list_snapshots()
+        return res
+
+    @app.get("/api/limit-up/snapshots/export.csv")
+    def export_limit_up_snapshot_csv(snapshot_id: str | None = None) -> Response:
+        fname, csv_text = orch.limit_up_store.export_snapshot_csv(snapshot_id=snapshot_id)
+        return Response(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+
     @app.get("/api/analytics/summary")
     def get_analytics_summary(scope: str = "ALL", include_replay: bool = True) -> dict:
         return orch.decision_store.compute_regression_and_review_summary(

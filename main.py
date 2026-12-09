@@ -52,6 +52,10 @@ def main() -> None:
     p_hk.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接港交所实时行情)")
 
     p_zt = sub.add_parser("limit-up", help="扫描当日当前全市场 A 股封板涨停股（按板块分组）并评估次日续涨概率")
+    p_zt.add_argument("--save", action="store_true", help="将当前全市场涨停股及板块明细保存到本地持久化文件 (供次日复盘对比)")
+    p_zt.add_argument("--note", type=str, default="", help="保存快照时附带的人工复盘备注")
+    p_zt.add_argument("--verify", action="store_true", help="读取本地最新涨停快照并拉取行情执行次日对比验证")
+    p_zt.add_argument("--snapshot-id", type=str, default=None, help="指定验证的快照批次ID")
     p_zt.add_argument("--offline", action="store_true", help="使用离线模拟演练数据 (默认连接沪深实时涨停股池)")
 
     p_da = sub.add_parser("decision-analytics", help="查看本地持久化决策数仓 (Parquet+DuckDB)、后验胜率与五因子回归分析报告")
@@ -197,6 +201,26 @@ def main() -> None:
         for g in res.sectors[:10]:
             names = "、".join(f"{s.name}({s.zt_stats_label})" for s in g.stocks[:5])
             print(f"  - 【{g.sector}】({g.sealed_count}家封板 / 均分 {g.avg_continuation_score:.1f}) -> {names}")
+        if args.save:
+            saved = orch.limit_up_store.save_snapshot(res, note=args.note)
+            print(
+                f"\n💾 已持久化保存涨停快照 [{saved['snapshot_id']}] ({saved['stock_count']}只涨停 / {saved['sector_count']}个板块)："
+            )
+            for k, p in saved["files"].items():
+                print(f"  • {k}: {p}")
+        if args.verify:
+            v_rep = orch.verify_limit_up_snapshot(snapshot_id=args.snapshot_id)
+            if v_rep.get("found"):
+                meta = v_rep["snapshot_meta"]
+                print(
+                    f"\n🔍 【本地快照复盘对比验证】批次 {meta['snapshot_id']} | 状态: {meta['verify_status']} | 验证基准日: {meta.get('verify_trade_date')}"
+                )
+                for tc in v_rep["tier_scorecard"]:
+                    if tc["count"] > 0:
+                        print(
+                            f"  - {tc['tier_label']}: 样本 {tc['count']} 只 | 均分 {tc['avg_score']} | "
+                            f"平均开盘 {tc['avg_open_pct']} | 平均最高 {tc['avg_high_pct']} | 平均收盘 {tc['avg_close_pct']}"
+                        )
         return
 
     if args.command == "decision-analytics":

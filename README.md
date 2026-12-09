@@ -113,7 +113,9 @@ conda run -n d2l python main.py us-scan
 conda run -n d2l python main.py hk1347
 
 # 8) 扫描当日 A 股全市场封板涨停股（按板块分组）并输出「次日极大可能续涨」六维量化精选
-conda run -n d2l python main.py limit-up
+#    Web 界面【🔥 A股涨停封板】右上角可点击【💾 保存涨停池到本地 (次日复盘)】落盘至 data/limit_up/ (Parquet+CSV+MD)，次日一键对比验证
+conda run -n d2l python main.py limit-up --save --note "收盘封板池"
+conda run -n d2l python main.py limit-up --verify
 
 # 9) 查看本地持久化决策数仓 (Parquet+DuckDB)、回溯历史PIT样本并输出五因子回归检验报告 / 导出CSV
 conda run -n d2l python main.py decision-analytics --backfill-days 10 --export-csv data/analytics/decisions_export.csv

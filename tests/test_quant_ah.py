@@ -627,6 +627,135 @@ def test_a_share_limit_up_sector_grouping_and_continuation_strategy(tmp_path: Pa
     assert 'id="view-limit-up"' in r_home.text
     assert 'id="ztRefreshIntervalSelect"' in r_home.text
     assert 'id="btnManualRefreshLimitUp"' in r_home.text
+    assert 'id="btnSaveLimitUpSnapshot"' in r_home.text
+    assert 'id="btnVerifyLimitUpSnapshot"' in r_home.text
+
+
+def test_limit_up_local_snapshot_persistence_and_t1_verification(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "zt_save_state.db",
+        parquet_dir=tmp_path / "zt_save_parquet",
+        reports_dir=tmp_path / "zt_save_reports",
+    )
+    client = TestClient(create_app(orch))
+
+    # 1. Manual click save endpoint writes Parquet + CSV + JSON + Markdown to local disk
+    r_save = client.post("/api/limit-up/snapshots/save?note=收盘封板测试")
+    assert r_save.status_code == 200
+    saved = r_save.json()
+    snap_id = saved["snapshot_id"]
+    assert saved["stock_count"] == 5
+    assert saved["sector_count"] == 3
+    assert saved["note"] == "收盘封板测试"
+
+    for key in ("parquet_path", "csv_path", "json_path", "markdown_path", "batch_json_path"):
+        fpath = Path(saved["files"][key])
+        assert fpath.exists()
+        assert fpath.stat().st_size > 0
+
+    # 2. List & Detail endpoints return the persisted snapshot cleanly
+    r_list = client.get("/api/limit-up/snapshots")
+    assert r_list.status_code == 200
+    assert r_list.json()["total_snapshots"] == 1
+    assert r_list.json()["snapshots"][0]["snapshot_id"] == snap_id
+
+    r_detail = client.get(f"/api/limit-up/snapshots/detail?snapshot_id={snap_id}")
+    assert r_detail.status_code == 200
+    det = r_detail.json()
+    assert det["found"] is True
+    assert det["snapshot_meta"]["verify_status"] == "PENDING_NEXT_DAY"
+    assert len(det["rows"]) == 5
+
+    # 3. Next-day T+1 verification compares predicted tiers against outcomes & updates local files
+    r_verify = client.post(f"/api/limit-up/snapshots/verify?snapshot_id={snap_id}")
+    assert r_verify.status_code == 200
+    v_rep = r_verify.json()
+    assert v_rep["found"] is True
+    assert v_rep["verified"] is True
+    assert v_rep["snapshot_meta"]["verify_status"] == "VERIFIED_NEXT_DAY"
+
+    tier_map = {t["tier"]: t for t in v_rep["tier_scorecard"]}
+    high_tier = tier_map["HIGH_PROB_SURGE"]
+    trap_tier = tier_map["TRAP_CAUTION"]
+    assert high_tier["verified_count"] >= 1
+    assert trap_tier["verified_count"] >= 1
+    assert high_tier["avg_close_pct"] > trap_tier["avg_close_pct"]
+
+    # 4. CSV export contains verified T+1 columns, and delete cleans up batch
+    r_csv = client.get(f"/api/limit-up/snapshots/export.csv?snapshot_id={snap_id}")
+    assert r_csv.status_code == 200
+    assert "次日实际开盘涨幅(%)" in r_csv.text
+    assert "300474.SZ" in r_csv.text
+
+    r_del = client.delete(f"/api/limit-up/snapshots/{snap_id}")
+    assert r_del.status_code == 200
+    assert r_del.json()["deleted"] is True
+    assert r_del.json()["snapshots_overview"]["total_snapshots"] == 0
+
+
+def test_hk1347_transient_network_timeout_never_leaks_25_95_false_stoploss(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Regression test: 10s polling transient network failure must NEVER emit synthetic 25.95."""
+    import httpx
+    from datetime import datetime
+    from quant_ah.core.calendar import TradingCalendar
+    from quant_ah.hk1347.provider import HK1347RealtimeProvider
+    from quant_ah.data.universe import SecurityMaster
+    from quant_ah.data.market_provider import MarketDataProvider
+
+    universe = SecurityMaster()
+    calendar = TradingCalendar()
+    mp = MarketDataProvider(universe=universe, prefer_live=False)
+    provider = HK1347RealtimeProvider(
+        universe=universe,
+        market_provider=mp,
+        calendar=calendar,
+        prefer_live=True,
+    )
+
+    # Simulate a successful live tick at 78.95 HKD first
+    fake_parts = ["100"] * 75
+    fake_parts[1] = "华虹半导体"
+    fake_parts[2] = "01347"
+    fake_parts[3] = "78.950"
+    fake_parts[4] = "78.400"
+    fake_parts[5] = "78.500"
+    fake_parts[6] = "32000000"
+    fake_parts[9] = "78.900"
+    fake_parts[19] = "78.950"
+    fake_parts[30] = "2026/04/20 15:59:58"
+    fake_parts[31] = "0.550"
+    fake_parts[32] = "0.70"
+    fake_parts[33] = "79.800"
+    fake_parts[34] = "77.600"
+    fake_parts[37] = "2518000000"
+    fake_parts[43] = "2.81"
+    fake_parts[73] = "78.680"
+    fake_line = f'v_r_hk01347="{"~".join(fake_parts)}";'
+
+    class _FakeResp:
+        status_code = 200
+        text = fake_line
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: _FakeResp())
+    first_bundle = provider.fetch_live_bundle(datetime(2026, 4, 20, 16, 0, 0))
+    assert first_bundle["hk1347"]["last"] == 78.95
+    assert first_bundle["hk1347"]["data_mode"] == "LIVE_HKEX_LV1_REALTIME"
+
+    # Now simulate a transient network timeout on BOTH primary & backup endpoints
+    def _raise_timeout(*args, **kwargs):
+        raise httpx.ConnectTimeout("simulated 10s poll transient timeout")
+
+    monkeypatch.setattr(httpx, "get", _raise_timeout)
+    second_bundle = provider.fetch_live_bundle(datetime(2026, 4, 20, 16, 0, 10))
+    # Must preserve cached real live 78.95 HKD instead of dropping to synthetic 25.95 HKD!
+    assert second_bundle["hk1347"]["last"] == 78.95
+    assert second_bundle["hk1347"]["last"] != 25.95
+    assert second_bundle["hk1347"]["data_mode"] == "LIVE_HKEX_CACHED_LAST"
+
+
 
 
 

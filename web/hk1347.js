@@ -10,9 +10,53 @@
   let forceBypassAlertCooldown = false;
   let testDemoToggle = 0;
   let titleBlinkTimer = null;
+  let lastVerifiedLivePrice = null;
   const DEFAULT_DOC_TITLE = document.title;
-  const ALERT_STORAGE_KEY = "quant_ah_hk1347_alert_cfg_v1";
+  const ALERT_STORAGE_KEY = "quant_ah_hk1347_alert_cfg_v2";
   const COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes per alert slot to prevent 5s polling spam
+  const SYNTHETIC_DATA_MODES = new Set([
+    "OFFLINE_FALLBACK",
+    "OFFLINE_SYNTHETIC",
+    "STANDALONE_OFFLINE",
+  ]);
+  const ALERT_ELIGIBLE_MODES = new Set([
+    "LIVE_HKEX_LV1_REALTIME",
+    "LIVE_HKEX_SNAPSHOT",
+    "BROWSER_DIRECT_LV1",
+    "SIMULATED_PRICE_OVERRIDE",
+  ]);
+
+  function isSyntheticQuote(q) {
+    if (!q) return true;
+    const mode = String(q.data_mode || "");
+    return !mode || SYNTHETIC_DATA_MODES.has(mode) || mode.startsWith("OFFLINE");
+  }
+
+  function isQuotePlausibleForAlert(q) {
+    if (!q || !ALERT_ELIGIBLE_MODES.has(String(q.data_mode || ""))) {
+      return false;
+    }
+    const cur = Number(q.last);
+    if (!Number.isFinite(cur) || cur <= 0) return false;
+    if (q.data_mode === "SIMULATED_PRICE_OVERRIDE") return true;
+
+    const prev = Number(q.prev_close || 0);
+    // Reject corrupted ticks or synthetic ~25.95 leaks against real ~78 HKD prev_close
+    if (prev > 0 && (cur < prev * 0.45 || cur > prev * 2.2)) {
+      return false;
+    }
+    // Reject single-poll >25% phantom cliff drops that contradict reported intraday low
+    const dayLow = Number(q.low || 0);
+    if (
+      lastVerifiedLivePrice !== null &&
+      lastVerifiedLivePrice > 0 &&
+      Math.abs(cur - lastVerifiedLivePrice) / lastVerifiedLivePrice > 0.25 &&
+      dayLow > cur * 1.05
+    ) {
+      return false;
+    }
+    return true;
+  }
 
   const alertState = loadAlertConfig();
   const slotLastFiredAt = { STOP: 0, SELL: 0, BUY: 0, BREAKOUT: 0 };
@@ -216,24 +260,43 @@
   function evaluatePriceAlerts(data, bypassCooldown = false) {
     const q = data.quote;
     const ap = data.action_plan;
-
-    // Initialize watch targets automatically on first load of the day
-    if (!alertState.buy || !alertState.sell || !alertState.stop || !alertState.breakout) {
-      syncTargetsFromActionPlan(ap, false);
-    } else {
-      syncAlertControlUI();
-    }
-
-    const cur = Number(q.last);
-    const hitStop = alertState.stop > 0 && cur <= alertState.stop;
-    const hitBuy = !hitStop && alertState.buy > 0 && cur <= alertState.buy;
-    const hitSell = alertState.sell > 0 && cur >= alertState.sell;
-    const hitBreakout = !hitSell && alertState.breakout > 0 && cur >= alertState.breakout;
+    if (!q || !ap) return;
 
     const toggleFieldCls = (id, active) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("triggered-now", Boolean(active));
     };
+
+    // Never allow synthetic fallback quotes (e.g. OFFLINE_FALLBACK 25.95) or bad ticks
+    // to poison watch targets or trigger false stop-loss / buy / sell popups!
+    if (!isQuotePlausibleForAlert(q)) {
+      toggleFieldCls("wfStopLoss", false);
+      toggleFieldCls("wfBuyIdeal", false);
+      toggleFieldCls("wfSellTarget", false);
+      toggleFieldCls("wfBuyBreakout", false);
+      return;
+    }
+
+    const cur = Number(q.last);
+    if (q.data_mode !== "SIMULATED_PRICE_OVERRIDE") {
+      lastVerifiedLivePrice = cur;
+    }
+
+    // Initialize or self-heal watch targets if uninitialized or left over from a mismatched price scale
+    const scaleMismatch =
+      q.data_mode !== "SIMULATED_PRICE_OVERRIDE" &&
+      (alertState.stop > cur * 1.35 || alertState.stop < cur * 0.45 || alertState.sell < alertState.stop);
+    if (!alertState.buy || !alertState.sell || !alertState.stop || !alertState.breakout || scaleMismatch) {
+      syncTargetsFromActionPlan(ap, false);
+    } else {
+      syncAlertControlUI();
+    }
+
+    const hitStop = alertState.stop > 0 && cur <= alertState.stop;
+    const hitBuy = !hitStop && alertState.buy > 0 && cur <= alertState.buy;
+    const hitSell = alertState.sell > 0 && cur >= alertState.sell;
+    const hitBreakout = !hitSell && alertState.breakout > 0 && cur >= alertState.breakout;
+
     toggleFieldCls("wfStopLoss", hitStop);
     toggleFieldCls("wfBuyIdeal", hitBuy);
     toggleFieldCls("wfSellTarget", hitSell);
@@ -770,9 +833,18 @@
       } catch (_) {}
     }
 
-    // 3) If FastAPI isn't running or is an un-restarted old process (404), fall back to direct browser HKEX LV1 feed
-    if (!data) {
-      data = await fetchDirectBrowserTencentFallback(activeOverridePrice);
+    // 3) If FastAPI isn't running, returned 404, or degraded to OFFLINE_FALLBACK (25.95),
+    //    pull directly from browser HKEX LV1 feed so real price is preserved!
+    if (!data || (!activeOverridePrice && isSyntheticQuote(data.quote))) {
+      const browserLive = await fetchDirectBrowserTencentFallback(activeOverridePrice);
+      if (browserLive && !isSyntheticQuote(browserLive.quote)) {
+        data = browserLive;
+      } else if (latestPayload && !isSyntheticQuote(latestPayload.quote)) {
+        // Keep last verified real live snapshot rather than overwriting UI with synthetic 25.95!
+        data = latestPayload;
+      } else if (!data) {
+        data = browserLive;
+      }
     }
 
     if (data) {
@@ -813,6 +885,8 @@
     badgeTxt.textContent =
       q.data_mode === "LIVE_HKEX_LV1_REALTIME"
         ? "HKEX 实时 LV1 · 0延迟直连"
+        : q.data_mode === "LIVE_HKEX_CACHED_LAST"
+        ? "HKEX 实时缓存保活 (过滤网络抖动)"
         : q.data_mode === "SIMULATED_PRICE_OVERRIDE"
         ? "沙盘推演 · 假设价格重算中"
         : q.data_mode === "BROWSER_DIRECT_LV1"

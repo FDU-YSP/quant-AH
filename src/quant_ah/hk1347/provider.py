@@ -38,6 +38,7 @@ class HK1347RealtimeProvider:
         self.prefer_live = prefer_live
         self._daily_cache: tuple[float, pd.DataFrame, pd.DataFrame] | None = None
         self._news_cache: tuple[float, list[NewsEvent]] | None = None
+        self._last_live_bundle: dict | None = None
 
     def fetch_hk1347_news(self, as_of: datetime, force_refresh: bool = False) -> list[NewsEvent]:
         """Fast single-company news & announcement fetcher exclusively for 01347.HK / 688347.SH."""
@@ -117,8 +118,41 @@ class HK1347RealtimeProvider:
             return "CLOSING_AUCTION", "港股收市竞价时段 (16:00-16:10 CAS)"
         return "CLOSED", "港股今日已收盘 · 展示收盘价与次日预案点位"
 
+    def _try_backup_ifzq_hk1347_parts(self, headers: dict[str, str]) -> list[str] | None:
+        """Backup live quote channel via Tencent minute/query CDN when qt.gtimg.cn hiccups."""
+        try:
+            r = httpx.get(
+                "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=hk01347",
+                headers=headers,
+                timeout=4.5,
+            )
+            if r.status_code == 200:
+                qt_arr = (
+                    r.json()
+                    .get("data", {})
+                    .get("hk01347", {})
+                    .get("qt", {})
+                    .get("hk01347")
+                )
+                if isinstance(qt_arr, list) and self._valid_quote([str(x) for x in qt_arr]):
+                    return [str(x) for x in qt_arr]
+        except Exception:
+            pass
+        return None
+
+    def _return_cached_live_or_offline(self, as_of: datetime) -> dict:
+        """Prevents transient network timeouts from dropping live ~78 HKD price to 25.95 synthetic."""
+        if self._last_live_bundle is not None:
+            cached = {
+                k: (dict(v) if isinstance(v, dict) else v)
+                for k, v in self._last_live_bundle.items()
+            }
+            cached["hk1347"]["data_mode"] = "LIVE_HKEX_CACHED_LAST"
+            return cached
+        return self._build_offline_bundle(as_of, fallback=True)
+
     def fetch_live_bundle(self, as_of: datetime) -> dict:
-        """Fetches real-time 0-delay 01347.HK tick + peer quotes + FX in a single ~120ms HTTP call."""
+        """Fetches real-time 0-delay 01347.HK tick + peer quotes + FX with retry & last-good cache."""
         if not self.prefer_live:
             return self._build_offline_bundle(as_of)
 
@@ -127,26 +161,39 @@ class HK1347RealtimeProvider:
             "Referer": "https://gu.qq.com/",
             "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
         }
+        raw_map: dict[str, list[str]] = {}
+        for _attempt in range(2):
+            try:
+                resp = httpx.get(f"https://qt.gtimg.cn/q={query_codes}", headers=headers, timeout=5.0)
+                if resp.status_code == 200 and "~" in resp.text:
+                    for line in resp.text.strip().splitlines():
+                        if "=" not in line or "~" not in line:
+                            continue
+                        lhs, rhs = line.split("=", 1)
+                        key = lhs.strip().removeprefix("v_")
+                        parts = rhs.strip('";').split("~")
+                        if len(parts) >= 10:
+                            raw_map[key] = parts
+                    if self._valid_quote(raw_map.get("r_hk01347")) or self._valid_quote(raw_map.get("hk01347")):
+                        break
+            except Exception:
+                continue
+
+        hk_parts = (
+            raw_map.get("r_hk01347")
+            if self._valid_quote(raw_map.get("r_hk01347"))
+            else raw_map.get("hk01347")
+        )
+        is_zero_delay = "r_hk01347" in raw_map and hk_parts is raw_map.get("r_hk01347")
+
+        if not hk_parts or not self._valid_quote(hk_parts):
+            hk_parts = self._try_backup_ifzq_hk1347_parts(headers)
+            is_zero_delay = False
+
+        if not hk_parts or not self._valid_quote(hk_parts):
+            return self._return_cached_live_or_offline(as_of)
+
         try:
-            resp = httpx.get(f"https://qt.gtimg.cn/q={query_codes}", headers=headers, timeout=5.5)
-            if resp.status_code != 200 or "~" not in resp.text:
-                return self._build_offline_bundle(as_of, fallback=True)
-
-            raw_map: dict[str, list[str]] = {}
-            for line in resp.text.strip().splitlines():
-                if "=" not in line or "~" not in line:
-                    continue
-                lhs, rhs = line.split("=", 1)
-                key = lhs.strip().removeprefix("v_")
-                parts = rhs.strip('";').split("~")
-                if len(parts) >= 10:
-                    raw_map[key] = parts
-
-            hk_parts = raw_map.get("r_hk01347") if self._valid_quote(raw_map.get("r_hk01347")) else raw_map.get("hk01347")
-            if not hk_parts or not self._valid_quote(hk_parts):
-                return self._build_offline_bundle(as_of, fallback=True)
-
-            is_zero_delay = "r_hk01347" in raw_map and hk_parts is raw_map.get("r_hk01347")
             hk_quote = self._parse_hk1347_parts(
                 hk_parts,
                 data_mode="LIVE_HKEX_LV1_REALTIME" if is_zero_delay else "LIVE_HKEX_SNAPSHOT",
@@ -173,7 +220,7 @@ class HK1347RealtimeProvider:
             hsi_quote = self._parse_simple_quote(raw_map.get("hkHSI"), is_a_share=False)
             hstech_quote = self._parse_simple_quote(raw_map.get("hkHSTECH"), is_a_share=False)
 
-            return {
+            live_bundle = {
                 "hk1347": hk_quote,
                 "fx_hkd_cny": fx,
                 "a688347": a_quote,
@@ -182,8 +229,13 @@ class HK1347RealtimeProvider:
                 "hsi": hsi_quote,
                 "hstech": hstech_quote,
             }
+            self._last_live_bundle = {
+                k: (dict(v) if isinstance(v, dict) else v)
+                for k, v in live_bundle.items()
+            }
+            return live_bundle
         except Exception:
-            return self._build_offline_bundle(as_of, fallback=True)
+            return self._return_cached_live_or_offline(as_of)
 
     def fetch_intraday_minutes(self, quote_snap: dict) -> list[HK1347IntradayPoint]:
         """Fetches 1-minute real-time intraday curve (`HH:MM`, price, cumulative VWAP, minute volume)."""
@@ -301,6 +353,13 @@ class HK1347RealtimeProvider:
                 return (
                     self.market_provider._apply_realtime_overlay(df_h, sec_h, end_date, hk_rt),
                     self.market_provider._apply_realtime_overlay(df_a, sec_a, end_date, a_rt),
+                )
+            if self._daily_cache is not None:
+                # Reuse last known good real QFQ history on transient HTTP hiccups
+                base_h, base_a = self._daily_cache[1], self._daily_cache[2]
+                return (
+                    self.market_provider._apply_realtime_overlay(base_h, sec_h, end_date, hk_rt),
+                    self.market_provider._apply_realtime_overlay(base_a, sec_a, end_date, a_rt),
                 )
 
         dates = pd.bdate_range(end=end_date, periods=lookback_days)

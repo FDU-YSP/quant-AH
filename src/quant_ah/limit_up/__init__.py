@@ -6,6 +6,7 @@ from quant_ah.limit_up.models import (
     LimitUpStockItem,
 )
 from quant_ah.limit_up.provider import AShareLimitUpProvider
+from quant_ah.limit_up.store import LimitUpSnapshotStore
 
 __all__ = [
     "AShareLimitUpEngine",
@@ -13,5 +14,6 @@ __all__ = [
     "ContinuationTier",
     "LimitUpDashboardResponse",
     "LimitUpSectorGroup",
+    "LimitUpSnapshotStore",
     "LimitUpStockItem",
 ]
