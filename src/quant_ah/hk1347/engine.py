@@ -20,11 +20,13 @@ from quant_ah.hk1347.models import (
     HK1347AnalysisResult,
     HK1347DailyBarItem,
     HK1347NewsItem,
+    HK1347NewsRadarReport,
     HK1347PeerLinkage,
     HK1347PriceLevel,
     HK1347QuoteSnapshot,
     HK1347TechnicalMetrics,
 )
+from quant_ah.hk1347.news_radar import HK1347NewsRadar
 from quant_ah.hk1347.provider import HK1347RealtimeProvider
 
 
@@ -66,7 +68,23 @@ class HK1347QuantEngine:
         self.tech_engine = TechnicalFactorEngine()
         self.ah_engine = AHCrossMarketEngine()
         self.news_funnel = NewsEventFunnel(settings)
+        self.news_radar = HK1347NewsRadar(prefer_live=prefer_live)
         self.torch_scorer = TorchTemporalScorer()
+
+    def fetch_news_radar_only(
+        self,
+        as_of: datetime | None = None,
+        force_refresh: bool = False,
+    ) -> HK1347NewsRadarReport:
+        """Lightweight continuous news radar refresh exclusively for the 01347.HK sidebar."""
+        now = as_of or datetime.now()
+        bundle = self.provider.fetch_live_bundle(now)
+        return self.news_radar.fetch_radar_report(
+            as_of=now,
+            force_refresh=force_refresh,
+            quote_snap=bundle.get("hk1347"),
+            peer_bundle=bundle,
+        )
 
     def analyze(
         self,
@@ -217,27 +235,23 @@ class HK1347QuantEngine:
             hstech_pct_chg=hstech["pct_chg"] if hstech else None,
         )
 
-        # News & announcements specifically linked to 01347.HK or 688347.SH (single-company fast query)
-        raw_events = self.provider.fetch_hk1347_news(now, force_refresh=force_refresh)
-        analyzed_events = self.news_funnel.analyze_events(raw_events)
-        news_score_h, veto_h, news_reasons_h = self.news_funnel.aggregate_symbol_news(
-            self.SYMBOL_H, analyzed_events
+        # Real-time Bullish/Bearish classified news radar specifically for 01347.HK & 688347.SH
+        news_radar_report = self.news_radar.fetch_radar_report(
+            as_of=now,
+            force_refresh=force_refresh,
+            quote_snap=hk_raw,
+            peer_bundle=bundle,
         )
-        news_score_a, veto_a, news_reasons_a = self.news_funnel.aggregate_symbol_news(
-            self.SYMBOL_A, analyzed_events
+        has_veto = news_radar_report.veto_count > 0
+        news_score = (
+            0.0
+            if has_veto
+            else round(float(np.clip(55.0 + news_radar_report.net_sentiment_index * 0.36, 15.0, 95.0)), 1)
         )
-        has_veto = veto_h or veto_a
-        news_score = 0.0 if has_veto else round(max(news_score_h, news_score_a * 0.95), 1)
-        related_news: list[HK1347NewsItem] = [
-            HK1347NewsItem(
-                published_at=ev.published_at.strftime("%Y-%m-%d %H:%M"),
-                source=ev.source,
-                title=ev.title,
-                sentiment_score=round(ev.sentiment_score, 2),
-                event_type=ev.event_type,
-                is_veto=ev.is_veto_risk,
-            )
-            for ev in sorted(analyzed_events, key=lambda x: x.published_at, reverse=True)
+        related_news = news_radar_report.all_items
+        news_reasons = [
+            f"{it.polarity_cn} [{it.title[:28]}]"
+            for it in (news_radar_report.bullish_items[:1] + news_radar_report.bearish_items[:1])
         ]
 
         intraday_span = max(high_p - low_p, tick * 4.0)
@@ -273,7 +287,7 @@ class HK1347QuantEngine:
             ah_score=ah_score,
             news_score=news_score,
             has_veto=has_veto,
-            news_reasons=(news_reasons_h + news_reasons_a)[:2],
+            news_reasons=news_reasons,
             as_of=now,
         )
 
@@ -307,7 +321,8 @@ class HK1347QuantEngine:
             peer_linkage=peer_linkage,
             intraday_series=intraday_pts,
             daily_bars=daily_items,
-            recent_news=related_news[:6],
+            recent_news=related_news[:12],
+            news_radar=news_radar_report,
         )
 
     def _build_action_plan(

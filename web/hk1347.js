@@ -4,6 +4,15 @@
   let autoTimer = null;
   let countdownTimer = null;
   let secondsLeft = 10;
+  let newsAutoTimer = null;
+  let newsCountdownTimer = null;
+  let newsSecondsLeft = 30;
+  let isFetchingNews = false;
+  let latestNewsRadar = null;
+  let activeNewsTab = "split";
+  const seenNewsIds = new Set();
+  const newlyArrivedIds = new Set();
+  let hasSeededNewsIds = false;
   let activeOverridePrice = null;
   let latestPayload = null;
   let isFetching = false;
@@ -849,6 +858,11 @@
 
     if (data) {
       latestPayload = data;
+      if (data.news_radar && Array.isArray(data.news_radar.all_items)) {
+        ingestNewsRadar(data.news_radar, false);
+      } else if (!latestNewsRadar) {
+        ingestNewsRadar(buildBrowserFallbackNewsRadar(data), false);
+      }
       renderAll(data);
       const shouldBypass = forceBypassAlertCooldown;
       forceBypassAlertCooldown = false;
@@ -985,21 +999,34 @@
     document.getElementById("peerHstech").innerHTML = fmtQuoteCell(pl.hstech_last, pl.hstech_pct_chg, "");
     document.getElementById("ahVerdictBox").textContent = pl.ah_verdict_cn || "";
 
-    // News
+    // News (Bottom summary list + Right-hand Bull/Bear Live Sidebar)
     const newsEl = document.getElementById("hkNewsList");
-    const newsArr = data.recent_news || [];
+    const newsArr =
+      (latestNewsRadar && latestNewsRadar.all_items && latestNewsRadar.all_items.slice(0, 5)) ||
+      data.recent_news ||
+      [];
     if (!newsArr.length) {
       newsEl.innerHTML = `<div style="color:#94a3b8">近期暂无触发异常阈值的重大公告，当前价格主要由半导体板块景气与港股日内量价驱动。</div>`;
     } else {
       newsEl.innerHTML = newsArr
         .map((n) => {
-          const sCls = n.is_veto ? "neg" : n.sentiment_score > 0.1 ? "pos" : n.sentiment_score < -0.1 ? "neg" : "";
+          const sCls = n.is_veto
+            ? "neg"
+            : n.polarity === "BULLISH" || n.sentiment_score > 0.1
+            ? "pos"
+            : n.polarity === "BEARISH" || n.sentiment_score < -0.1
+            ? "neg"
+            : "";
+          const badgeTxt = n.polarity_cn ? `${escHtml(n.polarity_cn)} · ` : "";
           return `<div style="padding:7px 10px;background:rgba(20,30,52,0.68);border-radius:8px;border:1px solid rgba(148,163,184,0.12)">
-            <span style="font-family:var(--mono);font-size:0.72rem;color:#94a3b8">[${n.published_at} · ${n.source}]</span>
-            <span class="${sCls}" style="margin-left:6px">${n.title}</span>
+            <span style="font-family:var(--mono);font-size:0.72rem;color:#94a3b8">[${escHtml(n.published_at)} · ${escHtml(n.source)}]</span>
+            <span class="${sCls}" style="margin-left:6px">${badgeTxt}${escHtml(n.title)}</span>
           </div>`;
         })
         .join("");
+    }
+    if (latestNewsRadar) {
+      renderNewsSidebar(latestNewsRadar);
     }
 
     // Factor Breakdown & Rationale
@@ -1333,6 +1360,435 @@
     }, sec * 1000);
   }
 
+  // ==================== DYNAMIC BULLISH / BEARISH NEWS SIDEBAR ENGINE ====================
+  function escHtml(str) {
+    return String(str === null || str === undefined ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function defaultClientRules() {
+    return [
+      {
+        rule_id: "R1",
+        name: "晶圆代工景气与稼动率",
+        weight_range: "+32 / -32",
+        bullish_criteria: "满载、涨价、扩产、流片成功、良率提升、订单饱满、量产、功率器件、AI芯片",
+        bearish_criteria: "砍单、降价、产能过剩、去库存缓慢、稼动率下滑、需求疲软、停产",
+      },
+      {
+        rule_id: "R2",
+        name: "财报业绩指引与大行研报",
+        weight_range: "+30 / -32",
+        bullish_criteria: "超预期、上调目标价、买入评级、跑赢大市、扭亏、毛利率回升、营收增长",
+        bearish_criteria: "不及预期、下调目标价、下调评级、跑输大市、亏损扩大、毛利率承压",
+      },
+      {
+        rule_id: "R3",
+        name: "港股外资持仓与资本运作",
+        weight_range: "+26 / -34",
+        bullish_criteria: "增持、加仓、回购、港股通净买入、大基金增资、资产注入、战略配售",
+        bearish_criteria: "减持、清仓、折价配售、先旧后新、抽血、解禁、南向资金净卖出、做空",
+      },
+      {
+        rule_id: "R4",
+        name: "产业政策催化 vs 地缘管制",
+        weight_range: "+24 / -58 (VETO)",
+        bullish_criteria: "国产替代、大基金三期、自主可控、芯片补贴、研发突破",
+        bearish_criteria: "实体清单、出口管制、制裁、禁令、断供、立案调查、停牌核查",
+      },
+      {
+        rule_id: "R5",
+        name: "半导体赛道与港股盘口共振",
+        weight_range: "+20 / -22",
+        bullish_criteria: "集体拉升、芯片股走强、主力净流入、站上均价线 VWAP、AH高折价安全垫",
+        bearish_criteria: "跳水、集体走弱、主力净流出、跌破均价线 VWAP、获利回吐",
+      },
+      {
+        rule_id: "R6",
+        name: "数值语义与持仓变动正则",
+        weight_range: "+28 / -38",
+        bullish_criteria: "持股比例从X%升至Y%、同比/环比大增≥15%、成交额刷新历史天量",
+        bearish_criteria: "持股比例从X%降至Y%、同比/环比下滑≥15%、盘中重挫≥3%",
+      },
+    ];
+  }
+
+  function buildBrowserFallbackNewsRadar(data) {
+    const q = (data && data.quote) || {};
+    const pl = (data && data.peer_linkage) || {};
+    const nowTs = q.quote_time || new Date().toTimeString().slice(0, 8);
+    const items = [];
+    const pct = Number(q.pct_chg || 0);
+    const vwap = Number(q.vwap || q.last || 0);
+    const last = Number(q.last || 0);
+
+    if (pct >= 0.6 || (vwap > 0 && last > vwap * 1.004)) {
+      items.push({
+        news_id: `bf_bull_tape_${Math.round(pct * 10)}`,
+        published_at: nowTs,
+        title: `01347.HK 盘中走强 (${fmtSignedPct(pct)})，现价 ${fmtNum(last, 2)} 站稳日内均价 VWAP (${fmtNum(vwap, 2)}) 上方`,
+        summary: `港股华虹半导体多头承接积极，实时成交额 ${fmtNum(q.turnover_yi_hkd, 2)} 亿港元。`,
+        source: "港交所 LV1 盘口雷达",
+        url: "",
+        scope: "HK_TECH_TAPE",
+        scope_cn: "⚡ 实时盘口异动",
+        polarity: "BULLISH",
+        polarity_level: pct >= 2.5 ? "STRONG_BULL" : "BULL",
+        polarity_cn: pct >= 2.5 ? "🔥 重大利好" : "🔴 偏多利好",
+        impact_score: Math.min(48, 20 + pct * 5),
+        sentiment_score: 0.35,
+        matched_rules: ["R5 赛道与盘面走强"],
+        matched_keywords: ["站上VWAP", "盘中走强"],
+        is_veto: false,
+      });
+    } else if (pct <= -0.6 || (vwap > 0 && last < vwap * 0.996)) {
+      items.push({
+        news_id: `bf_bear_tape_${Math.round(pct * 10)}`,
+        published_at: nowTs,
+        title: `01347.HK 日内回调承压 (${fmtSignedPct(pct)})，现价运行于日内均价线 VWAP (${fmtNum(vwap, 2)}) 下方`,
+        summary: `短线抛压占优，建议耐心等待回踩低吸支撑位企稳信号，切勿盲目接飞刀。`,
+        source: "港交所 LV1 盘口雷达",
+        url: "",
+        scope: "HK_TECH_TAPE",
+        scope_cn: "⚡ 实时盘口异动",
+        polarity: "BEARISH",
+        polarity_level: pct <= -3.0 ? "STRONG_BEAR" : "BEAR",
+        polarity_cn: pct <= -3.0 ? "🚨 重大利空" : "🟢 偏空利空",
+        impact_score: Math.max(-48, -20 + pct * 5),
+        sentiment_score: -0.35,
+        matched_rules: ["R5 板块走弱/盘口抛压"],
+        matched_keywords: ["低于VWAP", "回调承压"],
+        is_veto: false,
+      });
+    }
+
+    if (Number(pl.h_discount_to_a_pct || 0) >= 48) {
+      items.push({
+        news_id: "bf_ah_discount",
+        published_at: nowTs,
+        title: `华虹港股较科创板 688347.SH 深度折价 ${fmtNum(pl.h_discount_to_a_pct, 1)}%，具备跨市场估值安全垫`,
+        summary: `同股同权下 H 股折价率处于高位区间，中线南向配置性价比突出。`,
+        source: "AH 跨市场实时比价",
+        url: "",
+        scope: "HK_TECH_TAPE",
+        scope_cn: "⚡ 实时盘口异动",
+        polarity: "BULLISH",
+        polarity_level: "BULL",
+        polarity_cn: "🔴 偏多利好",
+        impact_score: 24,
+        sentiment_score: 0.24,
+        matched_rules: ["R5 赛道与盘面走强"],
+        matched_keywords: ["深度折价", "安全垫"],
+        is_veto: false,
+      });
+    }
+
+    if (pl.smic_h_pct_chg !== null && pl.smic_h_pct_chg !== undefined && Math.abs(Number(pl.smic_h_pct_chg)) >= 0.8) {
+      const smicUp = Number(pl.smic_h_pct_chg) > 0;
+      items.push({
+        news_id: `bf_smic_${smicUp ? "up" : "dn"}`,
+        published_at: nowTs,
+        title: `同业龙头中芯国际 (00981.HK) 盘中${smicUp ? "走强" : "走弱"} (${fmtSignedPct(pl.smic_h_pct_chg)})，港股晶圆双雄共振`,
+        summary: `港股晶圆代工板块资金联动紧密，可参照龙头情绪验证买卖点位突破有效性。`,
+        source: "港股同业联动监控",
+        url: "",
+        scope: "INDUSTRY",
+        scope_cn: "🔬 芯片/港股链",
+        polarity: smicUp ? "BULLISH" : "BEARISH",
+        polarity_level: smicUp ? "BULL" : "BEAR",
+        polarity_cn: smicUp ? "🔴 偏多利好" : "🟢 偏空利空",
+        impact_score: smicUp ? 20 : -20,
+        sentiment_score: smicUp ? 0.2 : -0.2,
+        matched_rules: [smicUp ? "R5 赛道与盘面走强" : "R5 板块走弱/盘口抛压"],
+        matched_keywords: ["00981.HK", smicUp ? "走强" : "走弱"],
+        is_veto: false,
+      });
+    }
+
+    const bullItems = items.filter((x) => x.polarity === "BULLISH");
+    const bearItems = items.filter((x) => x.polarity === "BEARISH");
+    const netIdx = bullItems.length - bearItems.length > 0 ? 32 : bullItems.length < bearItems.length ? -28 : 0;
+    return {
+      refreshed_at: nowTs,
+      data_mode: "BROWSER_TAPE_RADAR",
+      total_count: items.length,
+      bullish_count: bullItems.length,
+      bearish_count: bearItems.length,
+      neutral_count: 0,
+      net_sentiment_index: netIdx,
+      barometer_label_cn:
+        netIdx > 10 ? "🔴 盘口偏多共振" : netIdx < -10 ? "🟢 盘口短线承压" : "⚖️ 盘口多空均衡",
+      rules: defaultClientRules(),
+      all_items: items,
+      bullish_items: bullItems,
+      bearish_items: bearItems,
+      neutral_items: [],
+    };
+  }
+
+  function ingestNewsRadar(radar, flashOnUpdate = false) {
+    const allArr = radar && (radar.all_items || radar.items);
+    if (!radar || !Array.isArray(allArr)) return;
+    radar.all_items = allArr;
+    newlyArrivedIds.clear();
+    allArr.forEach((item) => {
+      if (!item || !item.news_id) return;
+      if (hasSeededNewsIds && !seenNewsIds.has(item.news_id)) {
+        newlyArrivedIds.add(item.news_id);
+      }
+      seenNewsIds.add(item.news_id);
+    });
+    hasSeededNewsIds = true;
+    latestNewsRadar = radar;
+    renderNewsSidebar(radar);
+
+    if (flashOnUpdate || newlyArrivedIds.size > 0) {
+      const sb = document.getElementById("hkNewsSidebar");
+      if (sb) {
+        sb.classList.add("flash-news");
+        setTimeout(() => sb.classList.remove("flash-news"), 650);
+      }
+    }
+  }
+
+  async function refreshNewsRadarOnly(forcePost = false) {
+    if (isFetchingNews) return;
+    isFetchingNews = true;
+    const btn = document.getElementById("btnRefreshNewsOnly");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ 刷新中";
+    }
+
+    const relPath = `${forcePost ? "/api/hk1347/news/refresh" : "/api/hk1347/news"}?_=${Date.now()}`;
+    let radar = null;
+
+    if (window.location.protocol !== "file:") {
+      try {
+        const resp = await fetch(relPath, { method: forcePost ? "POST" : "GET", cache: "no-store" });
+        if (resp.ok) radar = await resp.json();
+      } catch (_) {}
+    }
+    if (!radar && window.location.port !== "8688") {
+      try {
+        const respLocal = await fetch(`http://127.0.0.1:8688${relPath}`, {
+          method: forcePost ? "POST" : "GET",
+          cache: "no-store",
+        });
+        if (respLocal.ok) radar = await respLocal.json();
+      } catch (_) {}
+    }
+
+    if (radar && Array.isArray(radar.all_items || radar.items)) {
+      ingestNewsRadar(radar, true);
+    } else if (latestPayload && !latestNewsRadar) {
+      ingestNewsRadar(buildBrowserFallbackNewsRadar(latestPayload), true);
+    }
+
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔄 刷消息";
+    }
+    resetNewsCountdown();
+    isFetchingNews = false;
+  }
+
+  function renderSingleNewsCard(item) {
+    const isBull = item.polarity === "BULLISH";
+    const isBear = item.polarity === "BEARISH";
+    const cardCls = item.is_veto ? "veto-card" : isBull ? "bull-card" : isBear ? "bear-card" : "";
+    const badgeCls = isBull ? "bull" : isBear ? "bear" : "neutral";
+    const scoreStr =
+      item.impact_score > 0
+        ? `+${Math.round(item.impact_score)}`
+        : item.impact_score < 0
+        ? `${Math.round(item.impact_score)}`
+        : "0";
+    const isNew = newlyArrivedIds.has(item.news_id);
+    const newPill = isNew ? `<span class="ns-new-pill">🆕 新刷出</span>` : "";
+    const vetoPill = item.is_veto
+      ? `<span class="ns-badge" style="background:rgba(167,139,250,0.28);color:#ede9fe;border:1px solid rgba(167,139,250,0.55)">🛑 一票否决风险</span>`
+      : "";
+
+    const safeTitle = escHtml(item.title);
+    const safeUrl = item.url && /^https?:\/\//i.test(item.url) ? escHtml(item.url) : "";
+    const headlineHtml = safeUrl
+      ? `<a class="ns-headline" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeTitle} ↗</a>`
+      : `<div class="ns-headline">${safeTitle}</div>`;
+
+    const summaryHtml =
+      item.summary && item.summary !== item.title
+        ? `<div class="ns-summary">${escHtml(item.summary)}</div>`
+        : "";
+
+    const rules = (item.matched_rules || []).slice(0, 2);
+    const kws = (item.matched_keywords || []).slice(0, 3);
+    const ruleChips = rules
+      .map((r) => `<span class="ns-rule-chip">📐 ${escHtml(r)}</span>`)
+      .concat(kws.length ? [`<span class="ns-rule-chip">🔑 ${escHtml(kws.join(" / "))}</span>`] : [])
+      .join("");
+
+    const pubShort = String(item.published_at || "").replace(/^20\d{2}-/, "");
+
+    return `
+      <article class="ns-card ${cardCls}">
+        <div class="ns-card-meta">
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+            <span class="ns-badge ${badgeCls}">${escHtml(item.polarity_cn || "⚪ 中性")} (${scoreStr})</span>
+            ${vetoPill}
+            <span class="ns-scope-tag">${escHtml(item.scope_cn || "关联动态")}</span>
+            ${newPill}
+          </div>
+          <span style="font-family:var(--mono);color:#94a3b8">${escHtml(pubShort)}</span>
+        </div>
+        ${headlineHtml}
+        ${summaryHtml}
+        <div class="ns-rule-foot">
+          <span>${escHtml(item.source || "实时快讯")}</span>
+          ${ruleChips}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderNewsSidebar(radar) {
+    const bodyEl = document.getElementById("nsScrollBody");
+    if (!bodyEl || !radar) return;
+
+    const modeBadge = document.getElementById("nsSourceModeBadge");
+    if (modeBadge) {
+      const isLiveMode = String(radar.data_mode || "").includes("LIVE");
+      modeBadge.textContent = isLiveMode
+        ? "东财/港交所/电报直连"
+        : radar.data_mode === "BROWSER_TAPE_RADAR"
+        ? "盘口实时归因"
+        : "离线缓存";
+      modeBadge.className = isLiveMode ? "pill emerald" : "pill amber";
+    }
+
+    const tsEl = document.getElementById("nsUpdatedAtTxt");
+    if (tsEl) {
+      const rawTs = radar.refreshed_at || radar.updated_at || "";
+      tsEl.textContent = String(rawTs).split(" ").pop() || "--:--:--";
+    }
+
+    const bullN = Number(radar.bullish_count || 0);
+    const bearN = Number(radar.bearish_count || 0);
+    const neuN = Number(radar.neutral_count || 0);
+    const total = Math.max(1, bullN + bearN + neuN);
+
+    document.getElementById("nsBullCount").textContent = String(bullN);
+    document.getElementById("nsNeutralCount").textContent = String(neuN);
+    document.getElementById("nsBearCount").textContent = String(bearN);
+
+    const bullBtn = document.getElementById("nsTabBullBtn");
+    const bearBtn = document.getElementById("nsTabBearBtn");
+    if (bullBtn) bullBtn.textContent = `🔴 利好(${bullN})`;
+    if (bearBtn) bearBtn.textContent = `🟢 利空(${bearN})`;
+
+    const netIdx = Number(radar.net_sentiment_index || 0);
+    const netEl = document.getElementById("nsNetIndexVal");
+    if (netEl) {
+      netEl.textContent = `${netIdx >= 0 ? "+" : ""}${netIdx.toFixed(1)}`;
+      netEl.style.color = netIdx > 12 ? "#fda4af" : netIdx < -12 ? "#6ee7b7" : "#cbd5e1";
+    }
+    const baroLabel = document.getElementById("nsBarometerLabel");
+    if (baroLabel) {
+      baroLabel.textContent = radar.barometer_label_cn || "⚖️ 多空因子均衡";
+      baroLabel.style.color = netIdx > 12 ? "#fda4af" : netIdx < -12 ? "#6ee7b7" : "#fde68a";
+    }
+
+    document.getElementById("nsTugBull").style.width = `${Math.max(6, (bullN / total) * 100)}%`;
+    document.getElementById("nsTugNeutral").style.width = `${Math.max(4, (neuN / total) * 100)}%`;
+    document.getElementById("nsTugBear").style.width = `${Math.max(6, (bearN / total) * 100)}%`;
+
+    const allList = radar.all_items || radar.items || [];
+    const bullList = radar.bullish_items || allList.filter((x) => x.polarity === "BULLISH");
+    const bearList = radar.bearish_items || allList.filter((x) => x.polarity === "BEARISH");
+    const ruleSpecs = radar.rules && radar.rules.length ? radar.rules : defaultClientRules();
+
+    if (activeNewsTab === "rules") {
+      bodyEl.innerHTML =
+        `<div style="font-size:0.75rem;color:#cbd5e1;padding:6px 8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:8px">
+          ⚙️ <strong>华虹 01347 专属六维多空分类引擎：</strong>标题权重 1.0x、摘要权重 0.45x，华虹/688347 直属消息赋予 1.25x 放大系数；总分 ≥ +14 判定<strong>利好</strong>，≤ -14 判定<strong>利空</strong>。
+        </div>` +
+        ruleSpecs
+          .map(
+            (r) => `
+          <div class="ns-rule-spec-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+              <strong style="color:#f8fafc">${escHtml(r.rule_id)} · ${escHtml(r.name || r.name_cn)}</strong>
+              <span style="font-family:var(--mono);font-size:0.7rem;color:#38bdf8">${escHtml(r.weight_range || r.weight_hint)}</span>
+            </div>
+            <div style="margin-bottom:4px"><span style="color:#fda4af;font-weight:700">🔴 利好判定：</span><span style="color:#cbd5e1">${escHtml(r.bullish_criteria || (r.bullish_keywords || []).join("、"))}</span></div>
+            <div><span style="color:#6ee7b7;font-weight:700">🟢 利空判定：</span><span style="color:#cbd5e1">${escHtml(r.bearish_criteria || (r.bearish_keywords || []).join("、"))}</span></div>
+          </div>`
+          )
+          .join("");
+      return;
+    }
+
+    if (activeNewsTab === "split") {
+      const bullHtml = bullList.length
+        ? bullList.slice(0, 6).map(renderSingleNewsCard).join("")
+        : `<div style="font-size:0.76rem;color:#94a3b8;padding:8px 10px;background:rgba(20,30,52,0.5);border-radius:8px">当前窗口暂无显著利好催化消息</div>`;
+      const bearHtml = bearList.length
+        ? bearList.slice(0, 6).map(renderSingleNewsCard).join("")
+        : `<div style="font-size:0.76rem;color:#94a3b8;padding:8px 10px;background:rgba(20,30,52,0.5);border-radius:8px">当前窗口未检出减持、下调评级或制裁等利空信号</div>`;
+
+      bodyEl.innerHTML = `
+        <div class="ns-group-banner bull-banner">
+          <span>🔴 实时利好催化池 (Bullish Catalysts)</span>
+          <span>共 ${bullList.length} 条</span>
+        </div>
+        ${bullHtml}
+        <div class="ns-group-banner bear-banner" style="margin-top:6px">
+          <span>🟢 实时利空风险池 (Bearish Risks)</span>
+          <span>共 ${bearList.length} 条</span>
+        </div>
+        ${bearHtml}
+      `;
+      return;
+    }
+
+    const targetArr =
+      activeNewsTab === "bull" ? bullList : activeNewsTab === "bear" ? bearList : allList;
+    if (!targetArr.length) {
+      bodyEl.innerHTML = `<div style="color:#94a3b8;font-size:0.78rem;padding:18px 8px;text-align:center">当前筛选维度下暂无匹配消息，可切换至「⚖️ 对照」或「🕒 实时流」查看全部动态。</div>`;
+      return;
+    }
+    bodyEl.innerHTML = targetArr.map(renderSingleNewsCard).join("");
+  }
+
+  function resetNewsCountdown() {
+    const sel = document.getElementById("newsRefreshSelect");
+    const sec = parseInt(sel ? sel.value : "30", 10) || 0;
+    newsSecondsLeft = sec;
+    if (newsAutoTimer) clearInterval(newsAutoTimer);
+    if (newsCountdownTimer) clearInterval(newsCountdownTimer);
+
+    const cdEl = document.getElementById("nsCountdownTxt");
+    if (sec <= 0) {
+      if (cdEl) cdEl.textContent = "手动";
+      return;
+    }
+    if (cdEl) cdEl.textContent = `${newsSecondsLeft}s`;
+
+    newsCountdownTimer = setInterval(() => {
+      newsSecondsLeft = Math.max(0, newsSecondsLeft - 1);
+      const el = document.getElementById("nsCountdownTxt");
+      if (el) el.textContent = `${newsSecondsLeft}s`;
+    }, 1000);
+
+    newsAutoTimer = setInterval(() => {
+      refreshNewsRadarOnly(false);
+    }, sec * 1000);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     syncAlertControlUI();
 
@@ -1498,5 +1954,42 @@
     });
 
     refreshHk1347(false);
+    resetNewsCountdown();
+
+    // News Sidebar controls & filter tabs
+    const btnNewsOnly = document.getElementById("btnRefreshNewsOnly");
+    if (btnNewsOnly) {
+      btnNewsOnly.addEventListener("click", () => refreshNewsRadarOnly(true));
+    }
+    const selNewsFreq = document.getElementById("newsRefreshSelect");
+    if (selNewsFreq) {
+      selNewsFreq.addEventListener("change", () => resetNewsCountdown());
+    }
+    const tabsWrap = document.getElementById("newsFilterTabs");
+    if (tabsWrap) {
+      tabsWrap.querySelectorAll("[data-ns-tab]").forEach((tabBtn) => {
+        tabBtn.addEventListener("click", () => {
+          activeNewsTab = tabBtn.getAttribute("data-ns-tab") || "split";
+          tabsWrap.querySelectorAll("[data-ns-tab]").forEach((b) => b.classList.remove("active"));
+          tabBtn.classList.add("active");
+          if (latestNewsRadar) renderNewsSidebar(latestNewsRadar);
+        });
+      });
+    }
+    const btnToggleSidebar = document.getElementById("btnToggleNewsSidebar");
+    if (btnToggleSidebar) {
+      btnToggleSidebar.addEventListener("click", () => {
+        const ws = document.getElementById("hkWorkspaceLayout");
+        if (!ws) return;
+        const collapsed = ws.classList.toggle("sidebar-collapsed");
+        btnToggleSidebar.textContent = collapsed ? "📰 展开消息侧栏" : "📰 利好/利空侧栏";
+        setTimeout(() => {
+          if (latestPayload) {
+            drawIntradayChart(latestPayload.intraday_series || [], latestPayload.quote, latestPayload.action_plan);
+            drawDailyKlineChart(latestPayload.daily_bars || [], latestPayload.action_plan);
+          }
+        }, 60);
+      });
+    }
   });
 })();

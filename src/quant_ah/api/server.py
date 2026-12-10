@@ -284,6 +284,16 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
         res = orch.run_hk1347_analysis(force_refresh=True, override_price=override_price)
         return res.model_dump(mode="json")
 
+    @app.get("/api/hk1347/news")
+    def get_hk1347_news() -> dict:
+        rep = orch.run_hk1347_news_radar(force_refresh=False)
+        return rep.model_dump(mode="json")
+
+    @app.post("/api/hk1347/news/refresh")
+    def refresh_hk1347_news() -> dict:
+        rep = orch.run_hk1347_news_radar(force_refresh=True)
+        return rep.model_dump(mode="json")
+
     @app.get("/api/limit-up")
     def get_limit_up() -> dict:
         res = orch.run_limit_up_analysis(force_refresh=False)

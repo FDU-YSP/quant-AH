@@ -756,6 +756,83 @@ def test_hk1347_transient_network_timeout_never_leaks_25_95_false_stoploss(
     assert second_bundle["hk1347"]["data_mode"] == "LIVE_HKEX_CACHED_LAST"
 
 
+def test_hk1347_news_radar_classification_rules_and_api(tmp_path: Path) -> None:
+    """Verify 6-rule semiconductor Bullish/Bearish classifier, stake regex, veto & sidebar API."""
+    from quant_ah.hk1347.news_radar import HK1347NewsRadar
+
+    # 1. R1 + R2 Strong Bullish direct Hua Hong news
+    bull_item = HK1347NewsRadar.classify_item(
+        title="华虹半导体12英寸晶圆代工产线满载涨价，高盛上调目标价并维持买入评级",
+        summary="受益于功率器件与MCU订单饱满，公司季度毛利率超预期回升。",
+        published_at="2026-04-20 10:15",
+        source="机构研报",
+        scope="RESEARCH",
+    )
+    assert bull_item.polarity == "BULLISH"
+    assert bull_item.polarity_level == "STRONG_BULLISH"
+    assert bull_item.impact_score >= 42.0
+    assert any(r.startswith("R1") for r in bull_item.matched_rules)
+    assert any(r.startswith("R2") for r in bull_item.matched_rules)
+
+    # 2. R6 Institutional stake-reduction regex ("从5.20%降至4.82%") -> Bearish
+    stake_cut = HK1347NewsRadar.classify_item(
+        title="贝莱德在华虹半导体H股的持股比例于11月19日从5.20%降至4.82%",
+        summary="港交所披露易最新大股东权益变动数据。",
+        published_at="2026-04-20 11:05",
+        source="港交所披露易",
+        scope="COMPANY",
+    )
+    assert stake_cut.polarity == "BEARISH"
+    assert stake_cut.impact_score <= -30.0
+    assert any("R6" in r for r in stake_cut.matched_rules)
+
+    # 3. R4 Geopolitical / regulatory sanction -> VETO Strong Bearish
+    veto_item = HK1347NewsRadar.classify_item(
+        title="某晶圆代工设备遭遇出口管制升级，华虹关联产线面临停牌核查风险",
+        published_at="2026-04-20 11:30",
+        source="紧急快讯",
+    )
+    assert veto_item.polarity == "BEARISH"
+    assert veto_item.is_veto is True
+    assert veto_item.polarity_level == "STRONG_BEARISH"
+    assert veto_item.impact_score <= -50.0
+
+    # 4. Verify FastAPI /api/hk1347/news, /api/hk1347/news/refresh & sidebar HTML
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "hk_news_state.db",
+        parquet_dir=tmp_path / "hk_news_parquet",
+        reports_dir=tmp_path / "hk_news_reports",
+    )
+    client = TestClient(create_app(orch))
+
+    r_news = client.get("/api/hk1347/news")
+    assert r_news.status_code == 200
+    radar_json = r_news.json()
+    assert len(radar_json["rules"]) == 6
+    assert radar_json["total_count"] == (
+        radar_json["bullish_count"] + radar_json["bearish_count"] + radar_json["neutral_count"]
+    )
+    assert radar_json["bullish_count"] >= 1
+    assert radar_json["bearish_count"] >= 1
+
+    r_news_ref = client.post("/api/hk1347/news/refresh")
+    assert r_news_ref.status_code == 200
+    assert r_news_ref.json()["total_count"] >= 2
+
+    r_main = client.get("/api/hk1347")
+    assert r_main.status_code == 200
+    assert "news_radar" in r_main.json()
+    assert len(r_main.json()["news_radar"]["rules"]) == 6
+
+    r_html = client.get("/hk1347")
+    assert r_html.status_code == 200
+    assert 'id="hkNewsSidebar"' in r_html.text
+    assert 'id="newsRefreshSelect"' in r_html.text
+    assert 'id="btnRefreshNewsOnly"' in r_html.text
+
+
+
 
 
 

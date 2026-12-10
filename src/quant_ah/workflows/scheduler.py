@@ -204,6 +204,17 @@ class QuantWorkflowOrchestrator:
             override_price=override_price,
         )
 
+    def run_hk1347_news_radar(
+        self,
+        as_of: datetime | None = None,
+        force_refresh: bool = False,
+    ):
+        """Runs dedicated 01347.HK bullish/bearish real-time news radar refresh for the live sidebar."""
+        return self.hk1347_engine.fetch_news_radar_only(
+            as_of=as_of or datetime.now(),
+            force_refresh=force_refresh,
+        )
+
     def run_limit_up_analysis(
         self,
         as_of: datetime | None = None,

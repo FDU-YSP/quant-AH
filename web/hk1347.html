@@ -512,12 +512,357 @@
       gap: 10px;
       margin-top: 16px;
     }
+
+    /* ==================== WIDESCREEN 2-COLUMN WORKSPACE + BULL/BEAR NEWS SIDEBAR ==================== */
+    .container.hk-wide-desk {
+      max-width: 1780px;
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+    .hk-workspace-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 405px;
+      gap: 20px;
+      align-items: start;
+    }
+    .hk-workspace-layout.sidebar-collapsed {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hk-workspace-layout.sidebar-collapsed .hk-news-sidebar {
+      display: none;
+    }
+    @media (max-width: 1320px) {
+      .hk-workspace-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+    .hk-main-stage {
+      min-width: 0;
+    }
+    .hk-news-sidebar {
+      position: sticky;
+      top: 94px;
+      max-height: calc(100vh - 110px);
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(165deg, rgba(13, 21, 38, 0.95), rgba(9, 14, 26, 0.95));
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+      overflow: hidden;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    @media (max-width: 1320px) {
+      .hk-news-sidebar {
+        position: static;
+        max-height: 820px;
+      }
+    }
+    .hk-news-sidebar.flash-news {
+      border-color: rgba(244, 63, 94, 0.72);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.25);
+    }
+    .ns-header {
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      background: rgba(15, 23, 42, 0.88);
+      flex-shrink: 0;
+    }
+    .ns-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .ns-title {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .ns-live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      display: inline-block;
+      animation: nsPulse 1.8s infinite ease-in-out;
+    }
+    @keyframes nsPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .ns-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 9px;
+      flex-wrap: wrap;
+    }
+    .ns-select {
+      background: rgba(10, 16, 30, 0.92);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 0.74rem;
+      outline: none;
+    }
+    .ns-refresh-btn {
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.18);
+      color: #e0f2fe;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      transition: all 0.15s ease;
+    }
+    .ns-refresh-btn:hover {
+      background: rgba(14, 165, 233, 0.32);
+      border-color: #38bdf8;
+    }
+    .ns-refresh-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .ns-barometer {
+      padding: 11px 16px;
+      background: rgba(20, 30, 52, 0.62);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      flex-shrink: 0;
+    }
+    .ns-baro-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      margin-bottom: 6px;
+      gap: 6px;
+    }
+    .ns-tug-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      display: flex;
+      overflow: hidden;
+      gap: 2px;
+    }
+    .ns-tug-bull {
+      background: linear-gradient(90deg, #f43f5e, #fb7185);
+      height: 100%;
+      transition: width 0.35s ease;
+    }
+    .ns-tug-neutral {
+      background: rgba(148, 163, 184, 0.38);
+      height: 100%;
+      transition: width 0.35s ease;
+    }
+    .ns-tug-bear {
+      background: linear-gradient(90deg, #10b981, #059669);
+      height: 100%;
+      transition: width 0.35s ease;
+    }
+    .ns-counts-strip {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      margin-top: 6px;
+      color: #94a3b8;
+    }
+    .ns-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      padding: 8px 12px;
+      background: rgba(10, 16, 30, 0.78);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      flex-shrink: 0;
+    }
+    .ns-tab {
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: rgba(20, 30, 52, 0.65);
+      color: #94a3b8;
+      border-radius: 7px;
+      padding: 5px 3px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-align: center;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .ns-tab:hover {
+      color: #e2e8f0;
+      background: rgba(30, 41, 69, 0.85);
+    }
+    .ns-tab.active {
+      color: #f8fafc;
+      border-color: rgba(56, 189, 248, 0.52);
+      background: rgba(14, 165, 233, 0.22);
+    }
+    .ns-tab.active[data-ns-tab="bull"] {
+      border-color: rgba(244, 63, 94, 0.58);
+      background: rgba(244, 63, 94, 0.2);
+      color: #ffe4e6;
+    }
+    .ns-tab.active[data-ns-tab="bear"] {
+      border-color: rgba(16, 185, 129, 0.58);
+      background: rgba(16, 185, 129, 0.2);
+      color: #d1fae5;
+    }
+    .ns-scroll-body {
+      padding: 12px 13px 16px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ns-group-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+    .ns-group-banner.bull-banner {
+      background: rgba(244, 63, 94, 0.15);
+      border: 1px solid rgba(244, 63, 94, 0.34);
+      color: #fda4af;
+    }
+    .ns-group-banner.bear-banner {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.34);
+      color: #6ee7b7;
+    }
+    .ns-card {
+      background: rgba(20, 30, 52, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-left: 3.5px solid #64748b;
+      border-radius: 10px;
+      padding: 10px 11px;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .ns-card:hover {
+      transform: translateX(2px);
+      border-color: rgba(56, 189, 248, 0.38);
+    }
+    .ns-card.bull-card {
+      border-left-color: #f43f5e;
+      background: linear-gradient(145deg, rgba(244, 63, 94, 0.08), rgba(20, 30, 52, 0.82));
+    }
+    .ns-card.bear-card {
+      border-left-color: #10b981;
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.08), rgba(20, 30, 52, 0.82));
+    }
+    .ns-card.veto-card {
+      border-left-color: #a78bfa;
+      border-color: rgba(167, 139, 250, 0.45);
+      background: linear-gradient(145deg, rgba(139, 92, 246, 0.16), rgba(20, 30, 52, 0.88));
+    }
+    .ns-card-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+      font-size: 0.7rem;
+    }
+    .ns-badge {
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-weight: 800;
+      font-family: var(--mono);
+      font-size: 0.69rem;
+    }
+    .ns-badge.bull {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.38);
+    }
+    .ns-badge.bear {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.38);
+    }
+    .ns-badge.neutral {
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .ns-scope-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      font-size: 0.68rem;
+    }
+    .ns-new-pill {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(245, 158, 11, 0.24);
+      color: #fde68a;
+      font-weight: 800;
+      font-size: 0.66rem;
+    }
+    .ns-headline {
+      font-size: 0.83rem;
+      font-weight: 700;
+      color: #f1f5f9;
+      line-height: 1.42;
+      text-decoration: none;
+      display: block;
+    }
+    a.ns-headline:hover {
+      color: #38bdf8;
+      text-decoration: underline;
+    }
+    .ns-summary {
+      font-size: 0.74rem;
+      color: #94a3b8;
+      line-height: 1.42;
+      margin-top: 4px;
+    }
+    .ns-rule-foot {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+      font-size: 0.68rem;
+      color: #94a3b8;
+      font-family: var(--mono);
+    }
+    .ns-rule-chip {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      color: #cbd5e1;
+    }
+    .ns-rule-spec-card {
+      background: rgba(20, 30, 52, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.75rem;
+    }
   </style>
 </head>
 <body>
   <div class="grid-backdrop"></div>
 
-  <div class="container">
+  <div class="container hk-wide-desk">
     <!-- Dedicated Topbar ONLY for 01347.HK -->
     <header class="hk1347-topbar">
       <div class="brand">
@@ -545,6 +890,10 @@
           <span id="refreshBtnText">立即刷新实时价与买卖点位</span>
         </button>
 
+        <button type="button" id="btnToggleNewsSidebar" class="back-link" style="cursor:pointer;background:rgba(15,23,42,0.88);color:#bae6fd;border-color:rgba(56,189,248,0.42)" title="展开或折叠右侧利好/利空消息雷达侧边栏">
+          📰 利好/利空侧栏
+        </button>
+
         <div id="hkSourceBadge" class="engine-badge offline">
           <span class="pulse-dot"></span>
           <span id="hkSourceText">正在连接港交所行情...</span>
@@ -552,6 +901,8 @@
       </div>
     </header>
 
+    <div class="hk-workspace-layout" id="hkWorkspaceLayout">
+      <main class="hk-main-stage">
     <!-- Dedicated Browser Price Alert & Desktop Notification Control Strip -->
     <section class="alert-watch-bar" id="alertWatchBar">
       <div class="alert-watch-top">
@@ -836,6 +1187,72 @@
         </div>
       </div>
     </section>
+      </main>
+
+      <!-- Sticky Right Sidebar: Dynamic Bullish / Bearish Live News Radar -->
+      <aside class="hk-news-sidebar" id="hkNewsSidebar" aria-label="华虹半导体实时利好与利空消息侧边栏">
+        <div class="ns-header">
+          <div class="ns-title-row">
+            <div class="ns-title">
+              <span class="ns-live-dot"></span>
+              <span>📡 1347 利好/利空实时雷达</span>
+            </div>
+            <span id="nsSourceModeBadge" class="pill" style="font-size:0.68rem;padding:2px 7px">多源连接中</span>
+          </div>
+
+          <div class="ns-controls-row">
+            <div style="font-family:var(--mono);font-size:0.71rem;color:#94a3b8">
+              更新 <strong id="nsUpdatedAtTxt" style="color:#e2e8f0">--:--:--</strong> · 倒计时 <span id="nsCountdownTxt" style="color:#38bdf8">30s</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px">
+              <select id="newsRefreshSelect" class="ns-select" aria-label="消息自动刷新频率">
+                <option value="15">⚡ 15s 刷新</option>
+                <option value="30" selected>🔄 30s 刷新</option>
+                <option value="60">🕒 60s 刷新</option>
+                <option value="0">⏸️ 手动</option>
+              </select>
+              <button type="button" id="btnRefreshNewsOnly" class="ns-refresh-btn">🔄 刷消息</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bull vs Bear Sentiment Barometer -->
+        <div class="ns-barometer">
+          <div class="ns-baro-top">
+            <span id="nsBarometerLabel" style="font-weight:800;color:#fde68a">正在扫描多空催化因子...</span>
+            <span style="font-family:var(--mono);font-size:0.72rem;color:#cbd5e1">
+              净情绪 <strong id="nsNetIndexVal" style="color:#38bdf8">--</strong>
+            </span>
+          </div>
+          <div class="ns-tug-track">
+            <div id="nsTugBull" class="ns-tug-bull" style="width:45%"></div>
+            <div id="nsTugNeutral" class="ns-tug-neutral" style="width:20%"></div>
+            <div id="nsTugBear" class="ns-tug-bear" style="width:35%"></div>
+          </div>
+          <div class="ns-counts-strip">
+            <span style="color:#fda4af">🔴 利好 <strong id="nsBullCount">0</strong></span>
+            <span>⚪ 中性 <strong id="nsNeutralCount">0</strong></span>
+            <span style="color:#6ee7b7">🟢 利空 <strong id="nsBearCount">0</strong></span>
+          </div>
+        </div>
+
+        <!-- View Filter Tabs (Split Bull/Bear, Bull Only, Bear Only, Timeline, Rule Engine) -->
+        <div class="ns-tabs" id="newsFilterTabs">
+          <button type="button" class="ns-tab active" data-ns-tab="split">⚖️ 对照</button>
+          <button type="button" class="ns-tab" data-ns-tab="bull" id="nsTabBullBtn">🔴 利好</button>
+          <button type="button" class="ns-tab" data-ns-tab="bear" id="nsTabBearBtn">🟢 利空</button>
+          <button type="button" class="ns-tab" data-ns-tab="all">🕒 实时流</button>
+          <button type="button" class="ns-tab" data-ns-tab="rules">📐 规则</button>
+        </div>
+
+        <!-- Scrollable Classified Feed / Rule Matrix Body -->
+        <div class="ns-scroll-body" id="nsScrollBody">
+          <div style="color:#94a3b8;font-size:0.8rem;padding:14px 6px;text-align:center">
+            正在拉取港股 01347.HK / 科创板 688347.SH 实时公告、大行研报与 7×24 快讯并执行 R1~R6 多空分类...
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 
   <!-- High-Visibility In-Page Buy / Sell Popup Alert Modal -->
@@ -877,6 +1294,6 @@
     </div>
   </div>
 
-  <script src="hk1347.js?v=2.2"></script>
+  <script src="hk1347.js?v=2.3"></script>
 </body>
 </html>

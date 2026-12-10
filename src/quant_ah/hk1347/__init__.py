@@ -5,11 +5,14 @@ from quant_ah.hk1347.models import (
     HK1347DailyBarItem,
     HK1347IntradayPoint,
     HK1347NewsItem,
+    HK1347NewsRadarReport,
+    HK1347NewsRuleSpec,
     HK1347PeerLinkage,
     HK1347PriceLevel,
     HK1347QuoteSnapshot,
     HK1347TechnicalMetrics,
 )
+from quant_ah.hk1347.news_radar import HK1347NewsRadar
 from quant_ah.hk1347.provider import HK1347RealtimeProvider
 
 __all__ = [
@@ -18,6 +21,9 @@ __all__ = [
     "HK1347DailyBarItem",
     "HK1347IntradayPoint",
     "HK1347NewsItem",
+    "HK1347NewsRadar",
+    "HK1347NewsRadarReport",
+    "HK1347NewsRuleSpec",
     "HK1347PeerLinkage",
     "HK1347PriceLevel",
     "HK1347QuantEngine",

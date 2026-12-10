@@ -144,12 +144,51 @@ class HK1347ActionPlan(BaseModel):
 
 
 class HK1347NewsItem(BaseModel):
+    news_id: str = ""
     published_at: str
     source: str
     title: str
-    sentiment_score: float
-    event_type: str
+    summary: str = ""
+    url: str = ""
+    scope: str = "COMPANY"             # COMPANY / FILING / RESEARCH / INDUSTRY / HK_TECH_TAPE
+    scope_cn: str = "华虹直属"
+    polarity: str = "NEUTRAL"          # BULLISH / BEARISH / NEUTRAL
+    polarity_level: str = "NEUTRAL"    # STRONG_BULLISH / BULLISH / NEUTRAL / BEARISH / STRONG_BEARISH
+    polarity_cn: str = "⚖️ 中性观察"
+    impact_score: float = 0.0          # [-100.0, +100.0]
+    sentiment_score: float = 0.0       # [-1.0, +1.0]
+    event_type: str = "GENERAL"
+    matched_rules: list[str] = Field(default_factory=list)
+    matched_keywords: list[str] = Field(default_factory=list)
     is_veto: bool = False
+
+
+class HK1347NewsRuleSpec(BaseModel):
+    rule_id: str
+    name: str
+    bullish_criteria: str
+    bearish_criteria: str
+    weight_range: str
+
+
+class HK1347NewsRadarReport(BaseModel):
+    refreshed_at: str
+    data_mode: str = "LIVE_MULTI_SOURCE"
+    auto_refresh_seconds: int = 30
+    total_count: int = 0
+    bullish_count: int = 0
+    bearish_count: int = 0
+    neutral_count: int = 0
+    veto_count: int = 0
+    net_sentiment_index: float = 0.0
+    barometer_label_cn: str = "多空均衡观察"
+    bull_ratio_pct: float = 50.0
+    bear_ratio_pct: float = 50.0
+    rules: list[HK1347NewsRuleSpec] = Field(default_factory=list)
+    bullish_items: list[HK1347NewsItem] = Field(default_factory=list)
+    bearish_items: list[HK1347NewsItem] = Field(default_factory=list)
+    neutral_items: list[HK1347NewsItem] = Field(default_factory=list)
+    all_items: list[HK1347NewsItem] = Field(default_factory=list)
 
 
 class HK1347AnalysisResult(BaseModel):
@@ -160,3 +199,4 @@ class HK1347AnalysisResult(BaseModel):
     intraday_series: list[HK1347IntradayPoint] = Field(default_factory=list)
     daily_bars: list[HK1347DailyBarItem] = Field(default_factory=list)
     recent_news: list[HK1347NewsItem] = Field(default_factory=list)
+    news_radar: Optional[HK1347NewsRadarReport] = None
