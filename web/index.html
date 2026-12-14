@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quant-AH | A股 + 港股H股 + 美股独立量化分析与决策持久化复盘系统</title>
-  <link rel="stylesheet" href="styles.css?v=6.5" />
+  <link rel="stylesheet" href="styles.css?v=6.8" />
 </head>
 <body>
   <div class="grid-backdrop"></div>
@@ -1063,13 +1063,15 @@
       <!-- Top Command Bar: 30m Auto-Refresh Timer + Manual Refresh -->
       <section class="trading-command-bar limitup-command-bar">
         <div class="trading-cmd-left">
-          <div class="trading-cmd-title">🔥 A股全市场封板涨停雷达 · 按板块区分展示与「次日极大可能续涨」六维量化精选</div>
+          <div class="trading-cmd-title">🔥 A股全市场封板涨停雷达 · 自动本地持久化 · 复盘分析与可自动更新涨停打分策略引擎</div>
           <div class="trading-kpi-strip">
             <span class="mini-kpi">交易日与时段：<strong id="ztSessionLabel">正在同步...</strong></span>
             <span class="mini-kpi">数据源：<strong id="ztSourceBadge">东方财富涨停池 + 腾讯LV1五档封单核验</strong></span>
             <span class="mini-kpi">上次刷新：<strong id="ztLastUpdated">--:--:--</strong></span>
             <span class="mini-kpi zt-countdown-chip">⏱️ 自动刷新：<strong id="ztCountdownText">30:00</strong></span>
-            <span class="mini-kpi">本地归档：<strong id="ztSavedArchiveBadge">0 批</strong></span>
+            <span class="mini-kpi zt-autopersist-chip" title="每次同步涨停池自动将涨停股完整盘口与板块明细落盘至 data/limit_up/">💾 本地自动持久化：<strong id="ztAutoPersistBadge">已开启 (data/limit_up/)</strong></span>
+            <span class="mini-kpi">归档批次：<strong id="ztSavedArchiveBadge">0 批</strong></span>
+            <span class="mini-kpi zt-strategy-ver-chip" title="基于 T+1 实盘核验与市场情绪温度自动校准 7 大打分策略权重与阈值">🧬 自进化策略：<strong id="ztStrategyVersionBadge">v1.0.0 · 自动更新</strong></span>
           </div>
         </div>
         <div class="action-row zt-cmd-actions">
@@ -1082,6 +1084,14 @@
           <button type="button" id="btnManualRefreshLimitUp" class="btn limitup-primary-btn">
             🔄 立即手动刷新封板池
           </button>
+          <button
+            type="button"
+            id="btnRunLimitUpReview"
+            class="btn limitup-review-btn"
+            title="一键执行全市场涨停复盘分析：输出情绪周期、连板梯队、主线集群、早盘铁板vs排雷名单、T+1实证归因、7大自动更新打分策略与明日竞价剧本，并持久化到本地 data/limit_up/reviews/"
+          >
+            📊 复盘分析
+          </button>
           <input
             type="text"
             id="ztSaveNoteInput"
@@ -1093,7 +1103,7 @@
             type="button"
             id="btnSaveLimitUpSnapshot"
             class="btn limitup-save-btn"
-            title="将当前全市场涨停股、所属板块、封单换手与次日续涨评分持久化保存到本地 data/limit_up/ 目录，供第二天复盘对比验证"
+            title="手动新增带备注的涨停池本地归档快照，供次日 T+1 对比验证"
           >
             💾 保存涨停池到本地 (次日复盘)
           </button>
@@ -1146,7 +1156,7 @@
         </div>
       </div>
 
-      <!-- 4 Sub-Tabs inside Limit-Up Workspace -->
+      <!-- 5 Sub-Tabs inside Limit-Up Workspace -->
       <div class="trading-subtabs zt-subtabs" role="tablist" aria-label="A股涨停子功能切换" style="margin-top:16px">
         <button type="button" class="zt-subtab-btn active" data-zt-subtab="sectors">
           🧭 按板块区分展示涨停股 <span class="subtab-count" id="cntZtSectors">0个板块</span>
@@ -1154,11 +1164,14 @@
         <button type="button" class="zt-subtab-btn" data-zt-subtab="picks">
           🚀 次日极大可能继续上涨精选榜 <span class="subtab-count" id="cntZtHighProb">0只精选</span>
         </button>
+        <button type="button" class="zt-subtab-btn" data-zt-subtab="review" id="tabBtnZtReview">
+          📊 涨停复盘分析报告 <span class="subtab-count" id="cntZtReviewBadge">一键复盘</span>
+        </button>
         <button type="button" class="zt-subtab-btn" data-zt-subtab="archive">
           🗂️ 本地持久化归档 &amp; 次日复盘验证 <span class="subtab-count" id="cntZtArchives">0批</span>
         </button>
         <button type="button" class="zt-subtab-btn" data-zt-subtab="strategy">
-          📐 次日续涨六维策略梳理 &amp; 排雷铁律 <span class="subtab-count">6维+4排雷</span>
+          🧬 可自动更新的7大涨停打分策略 <span class="subtab-count" id="cntZtStrategies">7策略自进化</span>
         </button>
       </div>
 
@@ -1226,6 +1239,170 @@
               </thead>
               <tbody id="ztPicksTableBody"></tbody>
             </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-PANEL 2B: COMPREHENSIVE LIMIT-UP REVIEW ANALYSIS REPORT -->
+      <div id="zt-subpanel-review" class="zt-subpanel">
+        <section class="section" style="padding-top:10px">
+          <div class="section-header zt-filter-header">
+            <div>
+              <div class="section-title">📊 A股全市场涨停复盘分析总览 · 情绪周期 · 连板梯队 · T+1实证归因 · 自动更新打分策略</div>
+              <div class="section-sub">点击顶部或右侧「📊 生成最新复盘分析」，系统将自动汇总当日持久化涨停池、历史 T+1 实测溢价归因及 7 大自进化打分策略，输出结构化复盘报告并落盘保存至本地 <code>data/limit_up/reviews/</code></div>
+            </div>
+            <div class="filter-bar">
+              <button type="button" id="btnRegenerateZtReview" class="btn limitup-review-btn">
+                📊 生成 / 更新最新复盘分析
+              </button>
+              <button type="button" id="btnCopyZtReviewMd" class="btn">
+                📋 复制复盘 Markdown
+              </button>
+              <button type="button" id="btnDownloadZtReviewMd" class="btn">
+                📥 下载复盘报告 (.md)
+              </button>
+              <button type="button" id="btnJumpReviewToStrategy" class="btn small-action-btn">
+                🧬 查看7大自动更新策略详情 →
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Review Analysis Headline KPIs -->
+          <div class="us-index-grid" style="margin-top:4px;margin-bottom:14px">
+            <div class="us-index-card zt-highlight-card">
+              <div class="us-idx-head"><span>短线情绪周期定调</span><span class="us-idx-code">CYCLE STAGE</span></div>
+              <div class="us-idx-val" style="font-size:1.18rem;color:#fda4af" id="ztRevValCycle">待点击「复盘分析」</div>
+              <div class="us-idx-chg" id="ztRevSubCycle" style="color:var(--text-muted)">封板率 / 炸板率 / 情绪温度综合研判</div>
+            </div>
+            <div class="us-index-card">
+              <div class="us-idx-head"><span>最高连板空间 &amp; 晋级梯队</span><span class="us-idx-code">LADDER</span></div>
+              <div class="us-idx-val" style="font-size:1.22rem;color:#fbbf24" id="ztRevValLadder">--</div>
+              <div class="us-idx-chg" id="ztRevSubLadder" style="color:#cbd5e1">空间龙标杆与首板/二板/高标断层诊断</div>
+            </div>
+            <div class="us-index-card">
+              <div class="us-idx-head"><span>历史 T+1 实证核验归因</span><span class="us-idx-code">T+1 VERIFY</span></div>
+              <div class="us-idx-val pos" style="font-size:1.18rem" id="ztRevValT1">--</div>
+              <div class="us-idx-chg" id="ztRevSubT1" style="color:var(--text-muted)">极高概率精选组 vs 低分排雷组次日溢价差</div>
+            </div>
+            <div class="us-index-card">
+              <div class="us-idx-head"><span>打分策略自动进化状态</span><span class="us-idx-code">AUTO EVOLVE</span></div>
+              <div class="us-idx-val" style="font-size:1.18rem;color:#38bdf8" id="ztRevValStrategy">v1.0.0</div>
+              <div class="us-idx-chg" id="ztRevSubStrategy" style="color:var(--text-muted)">7 大涨停打分策略权重与阈值实时校准</div>
+            </div>
+          </div>
+
+          <!-- Executive Review Diagnosis & Saved Review Files -->
+          <div class="exec-banner zt-review-summary-banner" style="margin-bottom:12px">
+            <div class="exec-summary-line" id="ztReviewHeadlineText">
+              💡 点击上方 <strong>「📊 复盘分析」</strong> 按钮，立即生成完整涨停复盘信息（含市场情绪定调、连板晋级梯队、主线板块阵眼、早盘铁板 vs 尾盘偷袭排雷、T+1 回测归因、7 大自动更新涨停打分策略权重及明日竞价实操剧本）。
+            </div>
+          </div>
+          <div class="zt-files-box" id="ztReviewFilesBox" style="margin-bottom:16px">
+            <span>📁 <strong>复盘报告本地持久化路径：</strong><code>data/limit_up/reviews/YYYY-MM-DD_limit_up_review_analysis.md</code> &amp; <code>.json</code>（每次点击复盘分析自动同步保存涨停快照与复盘文档）</span>
+          </div>
+
+          <!-- 2-Column Tables: Streak Promotion Ladder & Mainline Sector Review -->
+          <div class="zt-review-two-col">
+            <div class="zt-review-block">
+              <div class="zt-review-block-title">🪜 一、连板晋级梯队与空间高度复盘</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>连板身位</th>
+                      <th>家数 (占比)</th>
+                      <th>续涨均分</th>
+                      <th>梯队代表标的 &amp; 晋级诊断</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ztReviewLadderBody">
+                    <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:16px">点击「📊 复盘分析」加载连板晋级梯队</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="zt-review-block">
+              <div class="zt-review-block-title">🧭 二、主线涨停板块集群与阵眼龙头复盘</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>主线板块</th>
+                      <th>封板 / 高胜率</th>
+                      <th>板块总封单</th>
+                      <th>板块阵眼龙头 &amp; 持续性研判</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ztReviewSectorBody">
+                    <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:16px">点击「📊 复盘分析」加载主线板块复盘</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3-Column Board Diagnosis: Strong vs Benign Divergence vs Trap Blacklist -->
+          <div class="zt-review-three-col" style="margin-top:16px">
+            <div class="zt-rule-panel zt-board-box strong-box">
+              <h3>🔥 三(A)、早盘秒板 / 硬板核心标杆</h3>
+              <div id="ztReviewStrongList" class="zt-review-stock-list">
+                <div style="color:var(--text-muted);font-size:0.82rem">等待复盘分析提取早盘铁板标杆...</div>
+              </div>
+            </div>
+            <div class="zt-rule-panel zt-board-box div-box">
+              <h3>⚡ 三(B)、分歧换手良性回封关注池</h3>
+              <div id="ztReviewDivergenceList" class="zt-review-stock-list">
+                <div style="color:var(--text-muted);font-size:0.82rem">等待复盘分析提取良性换手分歧板...</div>
+              </div>
+            </div>
+            <div class="zt-rule-panel zt-board-box trap-box">
+              <h3>⚠️ 三(C)、尾盘偷袭 / 烂板派发排雷黑名单</h3>
+              <div id="ztReviewTrapList" class="zt-review-stock-list">
+                <div style="color:var(--text-muted);font-size:0.82rem">等待复盘分析识别一日游高危陷阱板...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 4 in Review: Which Auto-Updating Limit-Up Scoring Strategies Are Active -->
+          <div style="margin-top:18px">
+            <div style="font-size:0.95rem;font-weight:800;color:#f8fafc;margin-bottom:8px">
+              🧬 四、当前生效的可自动更新涨停股打分策略清单（7 大自进化策略权重、IC效度与调参依据）
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>策略代号 &amp; 策略名称</th>
+                    <th>核心盘口量化指标</th>
+                    <th>基准权重 → 当前动态权重</th>
+                    <th>经验 RankIC / T+1溢价差</th>
+                    <th>可自动更新机制说明</th>
+                    <th>当前自校准触发原因</th>
+                  </tr>
+                </thead>
+                <tbody id="ztReviewStrategiesBody">
+                  <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px">点击「📊 复盘分析」展示 7 大可自动更新涨停打分策略实时状态</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Section 5: Tomorrow Morning Auction Playbook + Full Markdown Output -->
+          <div class="zt-veto-playbook-grid" style="margin-top:18px">
+            <div class="zt-rule-panel auction-panel">
+              <h3>🎯 五、明日 09:15 - 09:35 集合竞价与早盘实操剧本</h3>
+              <ul class="zt-rule-list" id="ztReviewPlaybookList">
+                <li>点击「📊 复盘分析」后自动根据今日情绪温度、最高连板身位与高分精选股生成针对性竞价实操预案。</li>
+              </ul>
+            </div>
+            <div class="zt-rule-panel zt-md-output-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <h3 style="margin:0">📝 六、完整复盘分析报告原文输出 (Markdown 本地同步归档)</h3>
+                <span style="font-family:var(--mono);font-size:0.74rem;color:#38bdf8" id="ztReviewGeneratedTime">--</span>
+              </div>
+              <pre class="zt-review-markdown-pre" id="ztReviewMarkdownPre">尚未生成复盘报告。请点击右上角【📊 复盘分析】按钮一键输出完整复盘信息。</pre>
+            </div>
           </div>
         </section>
       </div>
@@ -1364,26 +1541,102 @@
         </section>
       </div>
 
-      <!-- SUB-PANEL 4: 6-FACTOR NEXT-DAY CONTINUATION STRATEGY GUIDE -->
+      <!-- SUB-PANEL 4: 7 AUTO-UPDATING LIMIT-UP SCORING STRATEGIES & 6-PILLAR + 4-VETO GUIDE -->
       <div id="zt-subpanel-strategy" class="zt-subpanel">
         <section class="section" style="padding-top:10px">
-          <div class="section-header">
+          <div class="section-header zt-filter-header">
             <div>
-              <div class="section-title">📐 为什么同样封死涨停，有的次日连板大肉、有的次日低开闷杀？—— 六维次日续涨策略体系梳理</div>
-              <div class="section-sub">针对 A 股 T+1 涨跌停板微观结构设计：用客观盘口资金与筹码换手指标，在收盘/盘中定量识别「次日极大概率继续上涨」的真强板</div>
+              <div class="section-title">🧬 可自动更新的 7 大涨停股打分策略体系 · 贝叶斯 T+1 实证反馈 &amp; 情绪周期自进化引擎</div>
+              <div class="section-sub">清晰拆解「哪些涨停打分策略支持自动更新、如何根据次日真实开盘/收盘溢价自动调权、当前各策略权重与动态阈值是多少」，并持久化保存于 <code>data/limit_up/adaptive_strategy_state.json</code></div>
+            </div>
+            <div class="filter-bar">
+              <button type="button" id="btnCalibrateZtStrategy" class="btn limitup-verify-btn" title="结合最新已验证 T+1 快照样本与实时市场情绪立即重算 7 大策略权重与阈值">
+                ⚡ 立即触发策略自更新校准
+              </button>
+              <button type="button" id="btnToggleZtAutoStrategy" class="btn limitup-save-btn" title="开启或暂停 T+1 验证后自动进化更新打分权重">
+                🔄 自动更新：已开启
+              </button>
+              <button type="button" id="btnResetZtStrategy" class="btn" title="将 7 大策略权重与阈值恢复至初始先验基准 v1.0.0">
+                ↺ 恢复初始基准权重
+              </button>
             </div>
           </div>
 
-          <!-- 6 Quantitative Pillars Cards -->
-          <div class="zt-strategy-grid" id="ztStrategyPillarsGrid"></div>
+          <!-- Adaptive Strategy Live Status & Dynamic Parameters Strip -->
+          <div class="zt-adaptive-status-bar" id="ztAdaptiveStatusBar">
+            <div class="zt-adaptive-stat-item">
+              <span class="lbl">当前策略版本</span>
+              <strong id="ztStratStateVersion" style="color:#38bdf8">v1.0.0</strong>
+            </div>
+            <div class="zt-adaptive-stat-item">
+              <span class="lbl">自动进化模式</span>
+              <strong id="ztStratStateAutoMode" class="pos">✅ 开启自动更新</strong>
+            </div>
+            <div class="zt-adaptive-stat-item">
+              <span class="lbl">累计学习 T+1 样本</span>
+              <strong id="ztStratStateSamples">0 股 (0 批验证快照)</strong>
+            </div>
+            <div class="zt-adaptive-stat-item">
+              <span class="lbl">动态良性换手甜点带</span>
+              <strong id="ztStratStateTurnoverBand" style="color:#fbbf24">7.0% ~ 18.0%</strong>
+            </div>
+            <div class="zt-adaptive-stat-item">
+              <span class="lbl">动态分层阈值 (极高/看好/排雷)</span>
+              <strong id="ztStratStateThresholds" style="color:#fda4af">≥77.0 / ≥66.0 / &lt;53.0</strong>
+            </div>
+            <div class="zt-adaptive-stat-item">
+              <span class="lbl">20cm加分 / 炸板扣分 / 一日游封顶</span>
+              <strong id="ztStratStateBonuses">+2.0分 / -2.8分 / ≤52.0分</strong>
+            </div>
+          </div>
+
+          <!-- 7 Auto-Updating Limit-Up Scoring Strategies Panorama Cards -->
+          <div style="margin-top:16px">
+            <div style="font-size:0.96rem;font-weight:800;color:#f8fafc;margin-bottom:10px">
+              🚀 一、可以自动更新的 7 大涨停股打分策略全景拆解（实时权重 · 自动调参逻辑 · 实证 RankIC）
+            </div>
+            <div class="zt-adaptive-strategies-grid" id="ztAdaptiveStrategiesGrid"></div>
+          </div>
+
+          <!-- Strategy Evolution History Log -->
+          <div style="margin-top:18px">
+            <div style="font-size:0.94rem;font-weight:800;color:#f8fafc;margin-bottom:8px">
+              📜 二、涨停打分策略自动进化历史记录（每次 T+1 核验或复盘自校准均留痕可追溯）
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>进化时间</th>
+                    <th>版本号</th>
+                    <th>触发来源</th>
+                    <th>累计核验样本</th>
+                    <th>情绪周期</th>
+                    <th>本次自动更新摘要 &amp; 参数变动明细</th>
+                  </tr>
+                </thead>
+                <tbody id="ztStrategyHistoryBody">
+                  <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:14px">等待同步策略自进化状态...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Classic 6 Quantitative Pillars Cards (Dynamic Weights Attached) -->
+          <div style="margin-top:20px">
+            <div style="font-size:0.94rem;font-weight:800;color:#f8fafc;margin-bottom:10px">
+              📐 三、六维次日续涨核心因子评分细则（已与上方动态权重实时联动）
+            </div>
+            <div class="zt-strategy-grid" id="ztStrategyPillarsGrid"></div>
+          </div>
 
           <!-- 4 Hard Risk Vetoes & Next-Day Morning Auction Playbook -->
           <div class="zt-veto-playbook-grid" style="margin-top:18px">
             <div class="zt-rule-panel veto-panel">
               <h3>🚨 四大「伪强板 / 一日游陷阱」一票降级排雷机制</h3>
               <ul class="zt-rule-list">
-                <li><strong>① 尾盘偷袭封板陷阱（首封 ≥ 14:15 且封流比偏弱）：</strong>主力刻意避开全天抛压，趁尾盘流动性稀薄花极少资金偷拉涨停做图，次日缺乏市场合力承接，评分硬性压制 ≤ 52 分。</li>
-                <li><strong>② 死亡天量烂板派发（换手率 &gt; 28%~30% 且炸板 ≥ 2 次）：</strong>筹码过度发散甚至主力借涨停板反复开板出货，次日买盘枯竭极易低开闷杀，评分硬性压制 ≤ 48~55 分。</li>
+                <li><strong>① 尾盘偷袭封板陷阱（首封 ≥ 14:15 且封流比偏弱）：</strong>主力刻意避开全天抛压，趁尾盘流动性稀薄花极少资金偷拉涨停做图，次日缺乏市场合力承接，评分硬性封顶压制（随退潮期自动收紧）。</li>
+                <li><strong>② 死亡天量烂板派发（换手率偏高且反复炸板 ≥ 2 次）：</strong>筹码过度发散甚至主力借涨停板反复开板出货，次日买盘枯竭极易低开闷杀，评分硬性降级封顶。</li>
                 <li><strong>③ 高位缩量一字断层（≥ 3 连板且全天换手 &lt; 2% 无巨额封单护盘）：</strong>获利盘累计超 30% 却未经分歧换手检验，一旦次日风吹草动极易上演「天地板」核按钮，模型自动下调续涨评分并提示断层风险。</li>
                 <li><strong>④ ST / 退市风险警示股一票降级：</strong>流动性薄弱且受 ±5% 涨跌幅与基本面黑天鹅制约，一律压制至谨慎观察档，杜绝盲目追高。</li>
               </ul>
@@ -1392,10 +1645,10 @@
             <div class="zt-rule-panel auction-panel">
               <h3>⏱️ 次日 09:15 - 09:25 集合竞价「弱转强 / 强更强」确认口诀</h3>
               <ul class="zt-rule-list">
-                <li><strong>🔥 极高概率续涨标的（评分 ≥ 77 分）：</strong>次日 09:20 后撤单不可撤阶段，若买盘封单稳定高开 <strong>+3% ~ +7%</strong>（20cm 标的 +4% ~ +9%）且竞价成交额达昨日全天成交额 <strong>8% ~ 15%</strong>，属于标准「强更强」真金白银抢筹，大概率顺势晋级连板或冲高大阳。</li>
-                <li><strong>⚡ 分歧良性板「弱转强」信号：</strong>若前一日盘中有过 1 次良性开板换手（换手 10%~16%），次日竞价不仅未低开，反而高开 <strong>+3% 以上</strong>放量抢筹，说明前一日分歧筹码已被主力全部锁定，胜率极高。</li>
+                <li><strong>🔥 极高概率续涨标的：</strong>次日 09:20 后撤单不可撤阶段，若买盘封单稳定高开 <strong>+3% ~ +7%</strong>（20cm 标的 +4% ~ +9%）且竞价成交额达昨日全天成交额 <strong>8% ~ 15%</strong>，属于标准「强更强」真金白银抢筹，大概率顺势晋级连板或冲高大阳。</li>
+                <li><strong>⚡ 分歧良性板「弱转强」信号：</strong>若前一日盘中有过 1 次良性开板换手（处于动态甜点换手带），次日竞价不仅未低开，反而高开 <strong>+3% 以上</strong>放量抢筹，说明前一日分歧筹码已被主力全部锁定，胜率极高。</li>
                 <li><strong>🛑 竞价不及预期纪律止损/放弃：</strong>即便是前一日大封单涨停股，若次日 09:25 实际开盘为<strong>平开或水下低开（&lt; 0%）</strong>，代表隔夜主力撤单或板块退潮，严禁水下盲目抄底接飞刀！</li>
-                <li><strong>📊 四档量化分层标准：</strong><code>≥77分 🔥极高概率续涨</code> ｜ <code>66~76.9分 🔴看好高开溢价</code> ｜ <code>53~65.9分 🟡分化冲高兑现</code> ｜ <code>&lt;53分 ⚠️谨防一日游</code>。</li>
+                <li><strong>📊 四档动态量化分层：</strong>阈值随 T+1 胜率与市场情绪自动微调，确保高潮期严控追高、冰点回暖期精准捕捉真龙。</li>
               </ul>
             </div>
           </div>
@@ -1404,6 +1657,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=6.7"></script>
+  <script src="app.js?v=6.8"></script>
 </body>
 </html>

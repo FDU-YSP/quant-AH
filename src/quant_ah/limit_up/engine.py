@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 import time as time_mod
 
+from quant_ah.limit_up.adaptive_strategy import AdaptiveLimitUpStrategyManager
 from quant_ah.limit_up.models import (
+    AdaptiveStrategyState,
     ContinuationTier,
     FactorScoreBreakdown,
     LimitUpDashboardResponse,
@@ -111,12 +114,24 @@ class AShareLimitUpEngine:
 
     AUTO_REFRESH_SECONDS = 1800  # 30 minutes default auto-refresh interval
 
-    def __init__(self, prefer_live: bool = True, cache_ttl_sec: float = 45.0) -> None:
+    def __init__(
+        self,
+        prefer_live: bool = True,
+        cache_ttl_sec: float = 45.0,
+        strategy_manager: AdaptiveLimitUpStrategyManager | None = None,
+        storage_dir: Path | None = None,
+    ) -> None:
         self.prefer_live = prefer_live
         self.provider = AShareLimitUpProvider(prefer_live=prefer_live)
         self.cache_ttl_sec = cache_ttl_sec
+        self.strategy_manager = strategy_manager or AdaptiveLimitUpStrategyManager(storage_dir=storage_dir)
         self._cached_resp: LimitUpDashboardResponse | None = None
         self._cached_ts: float = 0.0
+        self._cached_strategy_version: str = ""
+
+    def invalidate_cache(self) -> None:
+        self._cached_resp = None
+        self._cached_ts = 0.0
 
     def analyze(
         self,
@@ -124,9 +139,11 @@ class AShareLimitUpEngine:
         force_refresh: bool = False,
     ) -> LimitUpDashboardResponse:
         now_mono = time_mod.monotonic()
+        strat_state = self.strategy_manager.get_state()
         if (
             not force_refresh
             and self._cached_resp is not None
+            and self._cached_strategy_version == strat_state.version
             and (now_mono - self._cached_ts) < self.cache_ttl_sec
         ):
             return self._cached_resp
@@ -168,6 +185,7 @@ class AShareLimitUpEngine:
                     and r["float_mkt_cap_bn"] >= 150.0
                     and r["turnover_cny_mn"] >= 1200.0
                 ),
+                strat_state=strat_state,
             )
             scored_stocks.append(item)
 
@@ -284,9 +302,10 @@ class AShareLimitUpEngine:
             f"分布于 {len(sector_groups)} 个细分板块；梯队最高空间 {max_streak} 连板"
             f"{'（' + '、'.join(max_streak_names) + '）' if max_streak_names else ''}。"
             f"涨停最集中主线：{top_sec_str}。"
-            f"经六维次日溢价模型筛选，共识别出 {high_prob_cnt} 只「🔥极大概率继续上涨」核心标的与 {good_prob_cnt} 只「🔴看好高开溢价」标的，前排重点关注：{top_pick_str}。"
+            f"经自适应打分策略（{strat_state.version}）筛选，共识别出 {high_prob_cnt} 只「🔥极大概率继续上涨」核心标的与 {good_prob_cnt} 只「🔴看好高开溢价」标的，前排重点关注：{top_pick_str}。"
         )
 
+        dynamic_pillars = self.strategy_manager.build_dynamic_pillars()
         resp = LimitUpDashboardResponse(
             generated_at=now.strftime("%Y-%m-%d %H:%M:%S"),
             trade_date=bundle["trade_date"],
@@ -309,10 +328,12 @@ class AShareLimitUpEngine:
             executive_summary=exec_summary,
             top_candidates=top_candidates[:20],
             sectors=sector_groups,
-            strategy_pillars=STRATEGY_PILLARS,
+            strategy_pillars=dynamic_pillars if len(dynamic_pillars) == 6 else STRATEGY_PILLARS,
+            adaptive_strategy=strat_state,
         )
         self._cached_resp = resp
         self._cached_ts = now_mono
+        self._cached_strategy_version = strat_state.version
         return resp
 
     def _score_single_stock(
@@ -323,6 +344,7 @@ class AShareLimitUpEngine:
         is_sector_max_streak: bool,
         is_sector_earliest: bool,
         is_sector_cap_anchor: bool,
+        strat_state: AdaptiveStrategyState | None = None,
     ) -> LimitUpStockItem:
         price = float(r["price"])
         prev_c = max(float(r["prev_close"]), 0.01)
@@ -386,6 +408,19 @@ class AShareLimitUpEngine:
         else:
             sector_role = "🎯 独立个股突破"
 
+        st_cfg = strat_state or self.strategy_manager.get_state()
+        weights = st_cfg.effective_weights
+        opt_hs_low = float(st_cfg.optimal_turnover_low_pct)
+        opt_hs_high = float(st_cfg.optimal_turnover_high_pct)
+        zbc_penalty = float(st_cfg.broken_board_penalty_pts)
+        cm20_bonus = float(st_cfg.cm20_bonus_pts)
+        role_mult = float(st_cfg.dragon_role_bonus_mult)
+        late_cap = float(st_cfg.late_sneak_cap_score)
+        rotten_cap = float(st_cfg.rotten_board_cap_score)
+        hp_thresh = float(st_cfg.high_prob_threshold)
+        gp_thresh = float(st_cfg.good_premium_threshold)
+        nw_thresh = float(st_cfg.neutral_watch_threshold)
+
         rationale: list[str] = []
         risk_flags: list[str] = []
 
@@ -439,9 +474,9 @@ class AShareLimitUpEngine:
         if zbc == 0:
             s_time = min(99.0, s_time + 3.0)
         elif zbc == 1 and last_mins_open <= 80:
-            s_time = max(38.0, s_time - 9.0)
+            s_time = max(38.0, s_time - max(6.0, zbc_penalty * 0.69))
         else:
-            s_time = max(18.0, s_time - zbc * 13.0 - (8.0 if last_mins_open >= 160 else 0.0))
+            s_time = max(18.0, s_time - zbc * zbc_penalty - (8.0 if last_mins_open >= 160 else 0.0))
 
         s_time = round(s_time, 1)
         if mins_open <= 35 and zbc == 0:
@@ -451,7 +486,7 @@ class AShareLimitUpEngine:
         if zbc >= 1:
             risk_flags.append(f"盘中曾炸板 {zbc} 次，存在一定抛压分歧")
 
-        # --- Pillar 3: Optimal Turnover Curve (20%) ---
+        # --- Pillar 3: Optimal Turnover Curve (Adaptive) ---
         if board_shape == "一字锁筹板":
             if streak <= 2 and seal_to_float_pct >= 2.2:
                 s_turnover = 88.0
@@ -462,12 +497,14 @@ class AShareLimitUpEngine:
             else:
                 s_turnover = 66.0
         else:
-            if 6.0 <= hs <= 16.5:
+            if opt_hs_low <= hs <= opt_hs_high:
                 s_turnover = 91.0
-                rationale.append(f"黄金换手：日内换手率 {hs:.1f}% 处于最优接力带，获利筹码充分沉淀")
-            elif 3.5 <= hs < 6.0:
+                rationale.append(
+                    f"黄金换手：日内换手率 {hs:.1f}% 处于自适应甜点带({opt_hs_low:.1f}%~{opt_hs_high:.1f}%)，获利筹码充分沉淀"
+                )
+            elif 3.5 <= hs < opt_hs_low:
                 s_turnover = 77.0
-            elif 16.5 < hs <= 23.0:
+            elif opt_hs_high < hs <= 23.0:
                 s_turnover = 68.0
             elif hs < 3.5:
                 s_turnover = 60.0
@@ -478,19 +515,19 @@ class AShareLimitUpEngine:
                 s_turnover = 28.0
                 risk_flags.append(f"死亡天量换手 ({hs:.1f}%)，主力借涨停对倒派发嫌疑大")
 
-        # --- Pillar 4: Sector Cluster & Dragon Role (15%) ---
+        # --- Pillar 4: Sector Cluster & Dragon Role (Adaptive) ---
         sec_tot = sector_sealed_count + sector_broken_count
         sec_rate = sector_sealed_count / sec_tot if sec_tot > 0 else 1.0
         base_sec = min(84.0, 40.0 + sector_sealed_count * 10.5) * (0.72 + 0.28 * sec_rate)
         role_bonus = 0.0
         if "空间龙" in sector_role:
-            role_bonus = 15.0
+            role_bonus = 15.0 * role_mult
         elif "容量中军" in sector_role:
-            role_bonus = 13.0
+            role_bonus = 13.0 * role_mult
         elif "首封先锋" in sector_role:
-            role_bonus = 10.0
+            role_bonus = 10.0 * role_mult
         elif "梯队助攻" in sector_role:
-            role_bonus = 5.0
+            role_bonus = 5.0 * role_mult
         s_sector = round(min(98.0, max(25.0, base_sec + role_bonus)), 1)
 
         if sector_sealed_count >= 2:
@@ -500,7 +537,7 @@ class AShareLimitUpEngine:
         elif sector_sealed_count == 1 and sector_broken_count >= 1:
             risk_flags.append(f"板块独苗封板且同板块炸板 {sector_broken_count} 家，缺乏梯队保护")
 
-        # --- Pillar 5: Streak & 20cm Elasticity (10%) ---
+        # --- Pillar 5: Streak & 20cm Elasticity (Adaptive) ---
         if streak == 2:
             s_mom = 87.0  # 1进2 成功确认龙头，2进3 性价比高
         elif streak == 3:
@@ -513,15 +550,15 @@ class AShareLimitUpEngine:
             s_mom = 64.0 if zt_ct == 1 else 84.0  # 普通首板基准64，N天M板反包84
 
         if limit_rule == 20:
-            s_mom = min(98.0, s_mom + 10.0)
+            s_mom = min(98.0, s_mom + cm20_bonus)
             rationale.append(f"20cm 强弹性：{r['board_type']}封死 20% 涨停，资金进攻辨识度高")
         elif limit_rule == 30:
-            s_mom = min(96.0, s_mom + 8.0)
+            s_mom = min(96.0, s_mom + max(6.0, cm20_bonus * 0.8))
 
         if zt_ct >= 2 and streak == 1:
             rationale.append(f"多板基因：近 {zt_days} 天 {zt_ct} 板强势反包形态，游资记忆度高")
 
-        # --- Pillar 6: Float Cap & Liquidity Fit (10%) ---
+        # --- Pillar 6: Float Cap & Liquidity Fit (Adaptive) ---
         fcap = float(r["float_mkt_cap_bn"])
         turn_bn = turnover_mn / 100.0
         if 25.0 <= fcap <= 180.0 and turn_bn >= 2.0:
@@ -537,31 +574,31 @@ class AShareLimitUpEngine:
                 risk_flags.append(f"微盘流通市值 ({fcap:.1f}亿)，次日竞价易剧烈波动")
 
         raw_composite = (
-            0.25 * s_seal
-            + 0.20 * s_time
-            + 0.20 * s_turnover
-            + 0.15 * s_sector
-            + 0.10 * s_mom
-            + 0.10 * s_cap
+            float(weights.get("seal_strength", 0.25)) * s_seal
+            + float(weights.get("seal_timing", 0.20)) * s_time
+            + float(weights.get("chip_turnover", 0.20)) * s_turnover
+            + float(weights.get("sector_synergy", 0.15)) * s_sector
+            + float(weights.get("streak_momentum", 0.10)) * s_mom
+            + float(weights.get("cap_elasticity", 0.10)) * s_cap
         )
 
-        # --- Hard Veto / Risk Ceiling Rules ---
+        # --- Hard Veto / Risk Ceiling Rules (Adaptive S_REGIME_VETO) ---
         if is_st:
             raw_composite = min(raw_composite, 44.0)
             risk_flags.insert(0, "ST 风险警示标的：流动性与制度受限，策略强制降级规避")
         if mins_open >= 170 and seal_to_turnover_pct < 20.0:
-            raw_composite = min(raw_composite, 52.0)
+            raw_composite = min(raw_composite, late_cap)
         if zbc >= 2 and seal_to_turnover_pct < 15.0:
             raw_composite = min(raw_composite, 55.0)
         if zbc >= 3 and hs > 24.0 and seal_to_float_pct < 0.6:
-            raw_composite = min(raw_composite, 48.0)
+            raw_composite = min(raw_composite, rotten_cap)
         if streak >= 3 and board_shape == "一字锁筹板" and hs < 2.2 and seal_to_turnover_pct < 50.0:
             raw_composite = min(raw_composite, 63.0)
 
         comp = round(min(98.5, max(18.0, raw_composite)), 1)
         prob_pct = round(min(91.0, max(20.0, 12.0 + comp * 0.82)), 1)
 
-        if comp >= 77.0:
+        if comp >= hp_thresh:
             tier = ContinuationTier.HIGH_PROB_SURGE
             tier_cn = "🔥 极高概率续涨/晋级"
             exp_open = (
@@ -573,7 +610,7 @@ class AShareLimitUpEngine:
                 "次日集合竞价观察高开幅度与量比：若高开 +2.5%~+6.5% 且开盘前10分钟换手承接不破分时均价线，"
                 "继续冲高/晋级连板胜率极高；若超预期顶一字则持筹锁仓，若意外大幅低开 <-2% 则放弃接力。"
             )
-        elif comp >= 66.0:
+        elif comp >= gp_thresh:
             tier = ContinuationTier.GOOD_PREMIUM
             tier_cn = "🔴 看好次日高开溢价"
             exp_open = (
@@ -585,7 +622,7 @@ class AShareLimitUpEngine:
                 "具备稳健次日早盘溢价预期：持仓者可依托分时均价线格局博弈冲高止盈；"
                 "场外关注同板块前排龙头竞价表态，仅在换手承接有力时轻仓分歧低吸，不追缩量秒板。"
             )
-        elif comp >= 53.0:
+        elif comp >= nw_thresh:
             tier = ContinuationTier.NEUTRAL_WATCH
             tier_cn = "🟡 分化博弈·冲高兑现"
             exp_open = "预计次日平开至小幅高开 (-1.0% ~ +2.8%)"

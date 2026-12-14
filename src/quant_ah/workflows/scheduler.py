@@ -17,7 +17,15 @@ from quant_ah.data.news_provider import NewsAnnouncementProvider
 from quant_ah.data.storage import MarketParquetStore, StateStore
 from quant_ah.data.universe import SecurityMaster
 from quant_ah.hk1347 import HK1347AnalysisResult, HK1347QuantEngine
-from quant_ah.limit_up import AShareLimitUpEngine, LimitUpDashboardResponse, LimitUpSnapshotStore
+from quant_ah.limit_up import (
+    AdaptiveLimitUpStrategyManager,
+    AdaptiveStrategyState,
+    AShareLimitUpEngine,
+    LimitUpDashboardResponse,
+    LimitUpReviewAnalyzer,
+    LimitUpReviewReport,
+    LimitUpSnapshotStore,
+)
 from quant_ah.notifier.dispatcher import SignalNotifier
 from quant_ah.review.engine import PostMarketReviewEngine
 from quant_ah.strategy.synthesizer import SignalSynthesizer
@@ -41,6 +49,7 @@ class QuantWorkflowOrchestrator:
         parquet_dir: Path | None = None,
         reports_dir: Path | None = None,
         analytics_dir: Path | None = None,
+        limit_up_dir: Path | None = None,
     ) -> None:
         self.settings = settings or load_settings()
         self.prefer_live_data = prefer_live_data
@@ -76,13 +85,23 @@ class QuantWorkflowOrchestrator:
             self.news_provider,
             prefer_live=prefer_live_data,
         )
-        self.limit_up_engine = AShareLimitUpEngine(prefer_live=prefer_live_data)
-        resolved_limit_up_dir = (
+        resolved_limit_up_dir = limit_up_dir or (
             (parquet_dir.parent / "limit_up") if parquet_dir is not None else None
+        )
+        self.limit_up_strategy_manager = AdaptiveLimitUpStrategyManager(
+            storage_dir=resolved_limit_up_dir,
+        )
+        self.limit_up_engine = AShareLimitUpEngine(
+            prefer_live=prefer_live_data,
+            strategy_manager=self.limit_up_strategy_manager,
+            storage_dir=resolved_limit_up_dir,
         )
         self.limit_up_store = LimitUpSnapshotStore(
             storage_dir=resolved_limit_up_dir,
             prefer_live=prefer_live_data,
+        )
+        self.limit_up_review_analyzer = LimitUpReviewAnalyzer(
+            storage_dir=resolved_limit_up_dir,
         )
         self.review_engine = PostMarketReviewEngine(
             self.settings,
@@ -219,12 +238,19 @@ class QuantWorkflowOrchestrator:
         self,
         as_of: datetime | None = None,
         force_refresh: bool = False,
+        auto_persist: bool = False,
     ) -> LimitUpDashboardResponse:
         """Scans all currently sealed A-share limit-up stocks by sector and scores next-day continuation probability."""
-        return self.limit_up_engine.analyze(
-            as_of=as_of or datetime.now(),
+        now = as_of or datetime.now()
+        dash = self.limit_up_engine.analyze(
+            as_of=now,
             force_refresh=force_refresh,
         )
+        if auto_persist:
+            pers = self.limit_up_store.auto_persist_daily_snapshot(dash, saved_at=now)
+        else:
+            pers = self.limit_up_store.get_persistence_status(dash.trade_date)
+        return dash.model_copy(update={"persistence_status": pers})
 
     def save_limit_up_snapshot(
         self,
@@ -234,7 +260,7 @@ class QuantWorkflowOrchestrator:
     ) -> dict:
         """Persists the current sealed limit-up pool + sector grouping to local Parquet/CSV/JSON/Markdown files."""
         now = as_of or datetime.now()
-        dash = self.run_limit_up_analysis(as_of=now, force_refresh=force_refresh)
+        dash = self.run_limit_up_analysis(as_of=now, force_refresh=force_refresh, auto_persist=False)
         saved_info = self.limit_up_store.save_snapshot(dash, note=note, saved_at=now)
         saved_info["snapshots_overview"] = self.limit_up_store.list_snapshots()
         return saved_info
@@ -249,8 +275,101 @@ class QuantWorkflowOrchestrator:
             snapshot_id=snapshot_id,
             simulated_next_bars=simulated_next_bars,
         )
+        if rep.get("verified") and self.limit_up_strategy_manager.get_state().auto_update_enabled:
+            dash = self.limit_up_engine.analyze(force_refresh=False)
+            strat_state, did_change = self.limit_up_strategy_manager.calibrate(
+                parquet_df=self.limit_up_store.get_parquet_df(),
+                emotion_score=dash.market_emotion_score,
+                market_seal_rate_pct=dash.market_seal_rate_pct,
+                max_streak_count=dash.max_streak_count,
+                trigger="T+1验证后自动进化校准",
+            )
+            self.limit_up_engine.invalidate_cache()
+            rep["adaptive_strategy"] = strat_state.model_dump(mode="json")
+            rep["strategy_updated"] = did_change
+            rep["strategy_auto_updated"] = did_change
+            rep["strategy_version"] = strat_state.version
         rep["snapshots_overview"] = self.limit_up_store.list_snapshots()
         return rep
+
+    def calibrate_limit_up_strategy(
+        self,
+        force: bool = True,
+        trigger: str = "手动触发策略自校准",
+    ) -> AdaptiveStrategyState:
+        dash = self.limit_up_engine.analyze(force_refresh=False)
+        state, _ = self.limit_up_strategy_manager.calibrate(
+            parquet_df=self.limit_up_store.get_parquet_df(),
+            emotion_score=dash.market_emotion_score,
+            market_seal_rate_pct=dash.market_seal_rate_pct,
+            max_streak_count=dash.max_streak_count,
+            trigger=trigger,
+            force=force,
+        )
+        self.limit_up_engine.invalidate_cache()
+        return state
+
+    def reset_limit_up_strategy(self) -> AdaptiveStrategyState:
+        state = self.limit_up_strategy_manager.reset_to_baseline()
+        self.limit_up_engine.invalidate_cache()
+        return state
+
+    def set_limit_up_strategy_auto_update(self, enabled: bool) -> AdaptiveStrategyState:
+        return self.limit_up_strategy_manager.set_auto_update_enabled(enabled)
+
+    def run_limit_up_review(
+        self,
+        snapshot_id: str | None = None,
+        auto_calibrate: bool = True,
+        force_refresh: bool = False,
+        as_of: datetime | None = None,
+    ) -> LimitUpReviewReport:
+        """Generates a comprehensive limit-up review report, auto-persists today's limit-up pool, and self-updates scoring strategy."""
+        now = as_of or datetime.now()
+        dash = self.run_limit_up_analysis(
+            as_of=now,
+            force_refresh=force_refresh,
+            auto_persist=True,
+        )
+        # Auto-reconcile any unverified prior-day snapshots so T+1 attribution is up-to-date
+        snaps_info = self.limit_up_store.list_snapshots()
+        for snap in (snaps_info.get("snapshots") or [])[:4]:
+            if snap["trade_date"] < dash.trade_date and snap["verify_status"] != "VERIFIED_NEXT_DAY":
+                try:
+                    self.limit_up_store.verify_snapshot(snapshot_id=snap["snapshot_id"])
+                except Exception:
+                    pass
+
+        parquet_df = self.limit_up_store.get_parquet_df()
+        cur_state = self.limit_up_strategy_manager.get_state()
+        strategy_auto_updated = False
+        if auto_calibrate and cur_state.auto_update_enabled:
+            cur_state, did_change = self.limit_up_strategy_manager.calibrate(
+                parquet_df=parquet_df,
+                emotion_score=dash.market_emotion_score,
+                market_seal_rate_pct=dash.market_seal_rate_pct,
+                max_streak_count=dash.max_streak_count,
+                trigger="复盘分析一键校准",
+            )
+            self.limit_up_engine.invalidate_cache()
+            dash = self.run_limit_up_analysis(
+                as_of=now,
+                force_refresh=False,
+                auto_persist=True,
+            )
+            parquet_df = self.limit_up_store.get_parquet_df()
+            strategy_auto_updated = bool(did_change)
+
+        target_snap = snapshot_id or (
+            dash.persistence_status.snapshot_id if dash.persistence_status else None
+        )
+        return self.limit_up_review_analyzer.generate_review_report(
+            dashboard=dash,
+            strategy_state=cur_state,
+            parquet_df=parquet_df,
+            target_snapshot_id=target_snap,
+            strategy_auto_updated=strategy_auto_updated,
+        )
 
     def run_pre_market_brief(
         self, target_date: date | None = None, notify: bool = True
@@ -304,9 +423,13 @@ class QuantWorkflowOrchestrator:
         return signals
 
     def run_stage1_a_snapshot(self, target_date: date | None = None) -> None:
-        """15:30 Stage-1 job: Persists A-share closing bars & optionally pushes an early A-share brief."""
+        """15:30 Stage-1 job: Persists A-share closing bars, limit-up snapshot & optionally pushes an early A-share brief."""
         d = target_date or date.today()
         self.refresh_market_data(d)
+        try:
+            self.run_limit_up_analysis(force_refresh=True, auto_persist=True)
+        except Exception:
+            pass
         if self.settings.scheduler.push_separate_a_stage1_report:
             self.notifier.push_text(f"📌 [15:30 A股收盘数据已落盘] {d.isoformat()} 完整A+H联合复盘将于 16:40 推送。")
 

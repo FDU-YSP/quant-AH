@@ -17,19 +17,29 @@
 
 ---
 
-## 2. 🚀 一键启动与一键退出指南（推荐：`./quant.sh`）
+## 2. 🚀 一键启动与一键退出指南（推荐：`make` 或 `./quant.sh`）
 
-项目根目录已内置生命周期管理脚本 [`quant.sh`](./quant.sh)，会自动识别 `d2l` Conda 环境、管理后台进程 PID、清理旧端口残留并执行健康检查。
+项目根目录已内置 [`Makefile`](./Makefile) 与生命周期管理脚本 [`quant.sh`](./quant.sh)，会自动识别 `.venv` 或 `d2l` Conda 环境、管理后台进程 PID、清理旧端口残留并执行健康检查（随时运行 `make help` 可查看全部快捷命令）。
 
 ### 2.1 一键启动整套系统
 在项目根目录下直接运行：
 
 ```bash
 # 一键后台启动全套服务（Web 8688 服务 + 日历自动复盘守护进程），并自动在浏览器打开主控台与 01347.HK 盯盘页
-./quant.sh start
+make start          # 等价于 ./quant.sh start
 ```
 
-常用按需启动参数：
+常用按需启动与管理命令：
+```bash
+make start-hk1347   # 专注盯盘模式：仅启动 Web 服务并打开 01347.HK 独立页面（等价于 ./quant.sh start --hk1347-only）
+make start-web      # 轻量 Web 模式：仅启动 Web 服务，不启动 live-monitor（等价于 ./quant.sh start --web-only）
+make start-bg       # 静默后台启动，不弹出浏览器（等价于 ./quant.sh start --no-open）
+make status         # 查看本地服务健康状态
+make logs           # 实时追踪运行日志
+make stop           # 一键安全退出所有后台服务并释放端口
+```
+
+详细脚本参数（直接调用 `./quant.sh` 时）：
 ```bash
 # 专注盯盘模式：仅启动 Web 实时服务并只打开「华虹宏力 01347.HK」独立页面（不启动全市场定时守护）
 ./quant.sh start --hk1347-only
@@ -135,7 +145,42 @@ conda run -n d2l python main.py decision-analytics --backfill-days 10 --export-c
 
 ---
 
-## 4. 核心架构文档与自动化测试
+## 4. 🐳 Docker 容器化打包与跨环境迁移
+
+项目已内置多阶段构建 [`Dockerfile`](./Dockerfile)、[`docker-entrypoint.sh`](./docker-entrypoint.sh) 与 [`docker-compose.yml`](./docker-compose.yml)，将 Python 环境、底层动态库、PyTorch CPU 推理核及全部项目源码一键封装为标准镜像（兼容 `linux/amd64` 与 Apple Silicon `linux/arm64`，容器内时区固定为 `Asia/Shanghai`）。
+
+### 4.1 构建容器镜像与本地启动（支持 `make` 一键执行）
+```bash
+# 1) 构建镜像（国内清华源加速可直接用: make docker-build-cn）
+make docker-build
+# 等价于: docker build -t quant-ah:latest .
+
+# 2) 一键后台启动全套容器服务（自动挂载 data/ 与 reports/ 持久化）
+make docker-up
+# 停止容器: make docker-down | 查看日志: make docker-logs | 查看状态: make docker-ps
+```
+
+### 4.2 离线导出镜像并移植到其他服务器 / 新电脑
+```bash
+# 若在 Mac Apple Silicon 上打包并移植到 x86_64 Linux 服务器，指定目标平台构建：
+make docker-build-amd64
+
+# 导出镜像压缩包 (生成 quant-ah-latest.tar.gz)
+make docker-save
+
+# 在目标机器上导入镜像并直接运行（目标机器无需安装 Python / Conda）
+make docker-load && make docker-up
+```
+
+### 4.3 容器内执行单次 CLI 子命令或回归测试
+```bash
+docker run --rm quant-ah:latest hk1347 --offline
+docker run --rm quant-ah:latest pytest -v
+```
+
+---
+
+## 5. 核心架构文档与自动化测试
 - 完整系统架构设计书：[`DESIGN.md`](./DESIGN.md)
 - 运行全量单元测试套件：
 ```bash

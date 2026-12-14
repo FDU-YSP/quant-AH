@@ -1,0 +1,832 @@
+{
+  "generated_at": "2026-12-10 16:43:49",
+  "trade_date": "2026-12-10",
+  "market_session_label": "当日已收盘 (2026-12-10 全天封板定格)",
+  "snapshot_id": "2026-12-10_auto",
+  "strategy_version": "v1.2",
+  "strategy_auto_updated": true,
+  "headline_verdict": "【2026-12-10 涨停深度复盘】全市场封板 59 只 / 炸板 30 只（封板率 66.3%），处于「主升亢奋发酵期（73℃）」；最高空间 4 连板，打分策略运行 v1.2（本次已根据复盘自动进化校准），前排核心：峨眉山Ａ(000888.SZ·87.1分)、西安饮食(000721.SZ·81.4分)、东信和平(002017.SZ·80.3分)。",
+  "emotion_score": 72.6,
+  "emotion_label": "🔥 短线主升亢奋期 (73℃)",
+  "emotion_cycle_stage": "主升亢奋发酵期",
+  "emotion_diagnosis": "情绪温度 73℃，封板率达 66.3%，最高连板拓展至 4 板，全市场买一锁仓封单合计 36.61 亿元。资金接力意愿极强，核心主线具备强溢价惯性，但需警惕后排跟风缩量加速后的分歧。",
+  "total_sealed_count": 59,
+  "total_broken_count": 30,
+  "market_seal_rate_pct": 66.3,
+  "max_streak_count": 4,
+  "max_streak_stocks": [
+    "西安饮食(4板)",
+    "会稽山(4板)"
+  ],
+  "total_seal_funds_bn": 36.61,
+  "total_zt_turnover_bn": 376.21,
+  "board_10cm_count": 55,
+  "board_20cm_count": 4,
+  "st_sealed_count": 0,
+  "streak_ladder": [
+    {
+      "streak_level": "4连板及以上 (高标空间龙)",
+      "board_count_num": 4,
+      "stock_count": 2,
+      "share_pct": 3.4,
+      "avg_continuation_score": 66.7,
+      "avg_seal_funds_mn": 107.9,
+      "avg_turnover_pct": 15.1,
+      "high_prob_count": 1,
+      "representative_stocks": [
+        "西安饮食(000721.SZ·酒店餐饮·81.4分)",
+        "会稽山(601579.SH·非白酒·51.9分)"
+      ],
+      "diagnosis": "高标梯队共 2 只，均分 66.7，重点观察换手承接防缩量断层"
+    },
+    {
+      "streak_level": "3连板 (2进3成妖分水岭)",
+      "board_count_num": 3,
+      "stock_count": 4,
+      "share_pct": 6.8,
+      "avg_continuation_score": 63.4,
+      "avg_seal_funds_mn": 65.5,
+      "avg_turnover_pct": 11.4,
+      "high_prob_count": 0,
+      "representative_stocks": [
+        "银宝山新(002786.SZ·专用设备·75.3分)",
+        "二六三(002467.SZ·通信服务·73.5分)",
+        "诚邦股份(603316.SH·半导体·55.0分)",
+        "百傲化学(603360.SH·农化制品·49.9分)"
+      ],
+      "diagnosis": "高标梯队共 4 只，均分 63.4，重点观察换手承接防缩量断层"
+    },
+    {
+      "streak_level": "2连板 (1进2确认接力梯队)",
+      "board_count_num": 2,
+      "stock_count": 7,
+      "share_pct": 11.9,
+      "avg_continuation_score": 75.6,
+      "avg_seal_funds_mn": 102.3,
+      "avg_turnover_pct": 6.1,
+      "high_prob_count": 4,
+      "representative_stocks": [
+        "峨眉山Ａ(000888.SZ·旅游及景区·87.1分)",
+        "东信和平(002017.SZ·通信设备·80.3分)",
+        "西藏旅游(600749.SH·旅游及景区·79.2分)",
+        "华新精科(603370.SH·电机·77.8分)"
+      ],
+      "diagnosis": "1进2中坚层 7 只（极高概率 4 只），是次日 2进3 龙头核心选股池"
+    },
+    {
+      "streak_level": "首板涨停 (新题材发酵底座)",
+      "board_count_num": 1,
+      "stock_count": 46,
+      "share_pct": 78.0,
+      "avg_continuation_score": 62.2,
+      "avg_seal_funds_mn": 53.6,
+      "avg_turnover_pct": 11.2,
+      "high_prob_count": 2,
+      "representative_stocks": [
+        "华东重机(002685.SZ·工程机械·78.3分)",
+        "百洋股份(002696.SZ·饲料·78.2分)",
+        "梦网科技(002123.SZ·通信服务·75.0分)",
+        "荣丰控股(000668.SZ·房地产开发·75.0分)"
+      ],
+      "diagnosis": "首板储备 46 只（占 78.0%），优选早盘首封先锋博弈次日 1进2 溢价"
+    }
+  ],
+  "sector_reviews": [
+    {
+      "sector": "旅游及景区",
+      "macro_theme": "大消费与商贸文旅",
+      "sealed_count": 6,
+      "broken_count": 1,
+      "seal_rate_pct": 85.7,
+      "max_streak": 2,
+      "total_seal_funds_mn": 276.46,
+      "total_turnover_mn": 2523.04,
+      "avg_score": 63.4,
+      "dragon_name": "峨眉山Ａ (2连板)",
+      "vanguard_name": "峨眉山Ａ (09:32首封)",
+      "anchor_name": "峨眉山Ａ (69亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "封板率 86%、合计封单 276 百万，前排核心 峨眉山Ａ(87.1分) 锁筹有力，次日板块持续性预期强。"
+    },
+    {
+      "sector": "通信服务",
+      "macro_theme": "AI算力与数字经济",
+      "sealed_count": 3,
+      "broken_count": 0,
+      "seal_rate_pct": 100.0,
+      "max_streak": 3,
+      "total_seal_funds_mn": 187.01,
+      "total_turnover_mn": 2623.01,
+      "avg_score": 67.8,
+      "dragon_name": "二六三 (3连板)",
+      "vanguard_name": "北纬科技 (09:30首封)",
+      "anchor_name": "二六三 (76亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "封板率 100%、合计封单 187 百万，前排核心 二六三(73.5分) 锁筹有力，次日板块持续性预期强。"
+    },
+    {
+      "sector": "汽车零部件",
+      "macro_theme": "汽车与智能驾驶",
+      "sealed_count": 3,
+      "broken_count": 0,
+      "seal_rate_pct": 100.0,
+      "max_streak": 1,
+      "total_seal_funds_mn": 92.87,
+      "total_turnover_mn": 784.46,
+      "avg_score": 68.7,
+      "dragon_name": "远东传动 (首板涨停)",
+      "vanguard_name": "福达股份 (09:30首封)",
+      "anchor_name": "福达股份 (78亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "封板率 100%、合计封单 93 百万，前排核心 远东传动(73.9分) 锁筹有力，次日板块持续性预期强。"
+    },
+    {
+      "sector": "房地产开发",
+      "macro_theme": "大金融与基建交运",
+      "sealed_count": 3,
+      "broken_count": 0,
+      "seal_rate_pct": 100.0,
+      "max_streak": 1,
+      "total_seal_funds_mn": 59.12,
+      "total_turnover_mn": 322.87,
+      "avg_score": 66.1,
+      "dragon_name": "荣丰控股 (首板反包 (6天3板))",
+      "vanguard_name": "荣丰控股 (09:59首封)",
+      "anchor_name": "电子城 (41亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "封板率 100%、合计封单 59 百万，前排核心 荣丰控股(75.0分) 锁筹有力，次日板块持续性预期强。"
+    },
+    {
+      "sector": "通信设备",
+      "macro_theme": "AI算力与数字经济",
+      "sealed_count": 2,
+      "broken_count": 1,
+      "seal_rate_pct": 66.7,
+      "max_streak": 2,
+      "total_seal_funds_mn": 174.07,
+      "total_turnover_mn": 2034.77,
+      "avg_score": 68.9,
+      "dragon_name": "东信和平 (2连板 (6天3板))",
+      "vanguard_name": "东信和平 (09:30首封)",
+      "anchor_name": "恒宝股份 (68亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "板块封板 2 只（最高 2 板），均分 68.9 分，观察次日能否放量扩散晋级。"
+    },
+    {
+      "sector": "家居用品",
+      "macro_theme": "大消费与商贸文旅",
+      "sealed_count": 2,
+      "broken_count": 0,
+      "seal_rate_pct": 100.0,
+      "max_streak": 1,
+      "total_seal_funds_mn": 104.07,
+      "total_turnover_mn": 133.09,
+      "avg_score": 73.1,
+      "dragon_name": "德尔未来 (首板涨停)",
+      "vanguard_name": "大亚圣象 (09:36首封)",
+      "anchor_name": "德尔未来 (68亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "封板率 100%、合计封单 104 百万，前排核心 德尔未来(73.5分) 锁筹有力，次日板块持续性预期强。"
+    },
+    {
+      "sector": "白酒",
+      "macro_theme": "大消费与商贸文旅",
+      "sealed_count": 2,
+      "broken_count": 0,
+      "seal_rate_pct": 100.0,
+      "max_streak": 1,
+      "total_seal_funds_mn": 174.67,
+      "total_turnover_mn": 1079.98,
+      "avg_score": 68.8,
+      "dragon_name": "舍得酒业 (首板涨停)",
+      "vanguard_name": "舍得酒业 (09:41首封)",
+      "anchor_name": "酒鬼酒 (114亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "封板率 100%、合计封单 175 百万，前排核心 舍得酒业(73.1分) 锁筹有力，次日板块持续性预期强。"
+    },
+    {
+      "sector": "半导体",
+      "macro_theme": "半导体与电子硬件",
+      "sealed_count": 2,
+      "broken_count": 7,
+      "seal_rate_pct": 22.2,
+      "max_streak": 3,
+      "total_seal_funds_mn": 116.57,
+      "total_turnover_mn": 2271.07,
+      "avg_score": 52.0,
+      "dragon_name": "诚邦股份 (3连板)",
+      "vanguard_name": "诚邦股份 (09:30首封)",
+      "anchor_name": "臻宝科技 (62亿市值)",
+      "echelon_status": "⚡ 主线集群双核共振",
+      "review_comment": "板块内封死 2 只但炸板 7 只，日内兑现分歧明显，仅看前排活口 诚邦股份 竞价承接，严禁追后排跟风。"
+    }
+  ],
+  "early_strong_boards": [
+    {
+      "symbol": "000888.SZ",
+      "name": "峨眉山Ａ",
+      "sector": "旅游及景区",
+      "zt_stats_label": "2连板",
+      "first_seal_time": "09:32:15",
+      "seal_funds_cny_mn": 156.88,
+      "seal_to_turnover_pct": 25.3,
+      "turnover_rate_pct": 9.12,
+      "continuation_score": 87.1,
+      "tier_cn": "🔥 极高概率续涨/晋级"
+    },
+    {
+      "symbol": "000721.SZ",
+      "name": "西安饮食",
+      "sector": "酒店餐饮",
+      "zt_stats_label": "4连板 (7天5板)",
+      "first_seal_time": "09:31:12",
+      "seal_funds_cny_mn": 166.54,
+      "seal_to_turnover_pct": 30.2,
+      "turnover_rate_pct": 12.99,
+      "continuation_score": 81.4,
+      "tier_cn": "🔥 极高概率续涨/晋级"
+    },
+    {
+      "symbol": "002017.SZ",
+      "name": "东信和平",
+      "sector": "通信设备",
+      "zt_stats_label": "2连板 (6天3板)",
+      "first_seal_time": "09:30:33",
+      "seal_funds_cny_mn": 112.91,
+      "seal_to_turnover_pct": 17.8,
+      "turnover_rate_pct": 7.0,
+      "continuation_score": 80.3,
+      "tier_cn": "🔥 极高概率续涨/晋级"
+    },
+    {
+      "symbol": "603370.SH",
+      "name": "华新精科",
+      "sector": "电机",
+      "zt_stats_label": "2连板",
+      "first_seal_time": "09:30:02",
+      "seal_funds_cny_mn": 182.38,
+      "seal_to_turnover_pct": 240.0,
+      "turnover_rate_pct": 3.28,
+      "continuation_score": 77.8,
+      "tier_cn": "🔥 极高概率续涨/晋级"
+    },
+    {
+      "symbol": "002786.SZ",
+      "name": "银宝山新",
+      "sector": "专用设备",
+      "zt_stats_label": "3连板",
+      "first_seal_time": "09:25:00",
+      "seal_funds_cny_mn": 127.38,
+      "seal_to_turnover_pct": 335.4,
+      "turnover_rate_pct": 1.0,
+      "continuation_score": 75.3,
+      "tier_cn": "🔴 看好次日高开溢价"
+    },
+    {
+      "symbol": "002123.SZ",
+      "name": "梦网科技",
+      "sector": "通信服务",
+      "zt_stats_label": "首板反包 (3天2板)",
+      "first_seal_time": "09:31:15",
+      "seal_funds_cny_mn": 30.47,
+      "seal_to_turnover_pct": 14.9,
+      "turnover_rate_pct": 3.53,
+      "continuation_score": 75.0,
+      "tier_cn": "🔴 看好次日高开溢价"
+    }
+  ],
+  "divergence_reseal_boards": [
+    {
+      "symbol": "000721.SZ",
+      "name": "西安饮食",
+      "sector": "酒店餐饮",
+      "zt_stats_label": "4连板 (7天5板)",
+      "board_shape": "T字回封板",
+      "broken_count": 0,
+      "turnover_rate_pct": 12.99,
+      "seal_funds_cny_mn": 166.54,
+      "continuation_score": 81.4,
+      "note": "盘中开板 0 次换手 13.0% 回封，次日看竞价高开弱转强确认"
+    },
+    {
+      "symbol": "600749.SH",
+      "name": "西藏旅游",
+      "sector": "旅游及景区",
+      "zt_stats_label": "2连板",
+      "board_shape": "分歧回封板",
+      "broken_count": 1,
+      "turnover_rate_pct": 10.85,
+      "seal_funds_cny_mn": 39.28,
+      "continuation_score": 79.2,
+      "note": "盘中开板 1 次换手 10.8% 回封，次日看竞价高开弱转强确认"
+    },
+    {
+      "symbol": "002685.SZ",
+      "name": "华东重机",
+      "sector": "工程机械",
+      "zt_stats_label": "首板涨停",
+      "board_shape": "T字回封板",
+      "broken_count": 1,
+      "turnover_rate_pct": 8.84,
+      "seal_funds_cny_mn": 276.7,
+      "continuation_score": 78.3,
+      "note": "盘中开板 1 次换手 8.8% 回封，次日看竞价高开弱转强确认"
+    },
+    {
+      "symbol": "002696.SZ",
+      "name": "百洋股份",
+      "sector": "饲料",
+      "zt_stats_label": "首板反包 (3天2板)",
+      "board_shape": "分歧回封板",
+      "broken_count": 1,
+      "turnover_rate_pct": 14.48,
+      "seal_funds_cny_mn": 110.6,
+      "continuation_score": 78.2,
+      "note": "盘中开板 1 次换手 14.5% 回封，次日看竞价高开弱转强确认"
+    },
+    {
+      "symbol": "002406.SZ",
+      "name": "远东传动",
+      "sector": "汽车零部件",
+      "zt_stats_label": "首板涨停",
+      "board_shape": "分歧回封板",
+      "broken_count": 1,
+      "turnover_rate_pct": 8.29,
+      "seal_funds_cny_mn": 31.63,
+      "continuation_score": 73.9,
+      "note": "盘中开板 1 次换手 8.3% 回封，次日看竞价高开弱转强确认"
+    },
+    {
+      "symbol": "603191.SH",
+      "name": "望变电气",
+      "sector": "电网设备",
+      "zt_stats_label": "首板涨停",
+      "board_shape": "分歧回封板",
+      "broken_count": 1,
+      "turnover_rate_pct": 3.76,
+      "seal_funds_cny_mn": 68.47,
+      "continuation_score": 71.6,
+      "note": "盘中开板 1 次换手 3.8% 回封，次日看竞价高开弱转强确认"
+    }
+  ],
+  "trap_warning_boards": [
+    {
+      "symbol": "002642.SZ",
+      "name": "荣联科技",
+      "sector": "IT服务",
+      "board_shape": "分歧回封板",
+      "first_seal_time": "09:31:06",
+      "turnover_rate_pct": 48.18,
+      "broken_count": 24,
+      "continuation_score": 39.8,
+      "risk_reason": "封成比偏低 (0.4%)，排队护盘垫较薄；盘中曾炸板 24 次，存在一定抛压分歧；死亡天量换手 (48.2%)，主力借涨停对倒派发嫌疑大"
+    },
+    {
+      "symbol": "000530.SZ",
+      "name": "冰山冷热",
+      "sector": "通用设备",
+      "board_shape": "分歧回封板",
+      "first_seal_time": "10:28:42",
+      "turnover_rate_pct": 32.93,
+      "broken_count": 5,
+      "continuation_score": 42.8,
+      "risk_reason": "封成比偏低 (3.8%)，排队护盘垫较薄；盘中曾炸板 5 次，存在一定抛压分歧；死亡天量换手 (32.9%)，主力借涨停对倒派发嫌疑大"
+    },
+    {
+      "symbol": "002579.SZ",
+      "name": "中京电子",
+      "sector": "元件",
+      "board_shape": "分歧回封板",
+      "first_seal_time": "10:31:24",
+      "turnover_rate_pct": 33.98,
+      "broken_count": 1,
+      "continuation_score": 44.9,
+      "risk_reason": "封成比偏低 (2.0%)，排队护盘垫较薄；盘中曾炸板 1 次，存在一定抛压分歧；死亡天量换手 (34.0%)，主力借涨停对倒派发嫌疑大"
+    },
+    {
+      "symbol": "002354.SZ",
+      "name": "天娱数科",
+      "sector": "广告营销",
+      "board_shape": "分歧回封板",
+      "first_seal_time": "10:02:33",
+      "turnover_rate_pct": 23.54,
+      "broken_count": 2,
+      "continuation_score": 45.5,
+      "risk_reason": "封成比偏低 (0.8%)，排队护盘垫较薄；盘中曾炸板 2 次，存在一定抛压分歧；换手率偏高 (23.5%)，日内筹码松动明显"
+    },
+    {
+      "symbol": "688651.SH",
+      "name": "盛邦安全",
+      "sector": "软件开发",
+      "board_shape": "分歧回封板",
+      "first_seal_time": "09:32:11",
+      "turnover_rate_pct": 29.73,
+      "broken_count": 5,
+      "continuation_score": 47.9,
+      "risk_reason": "封成比偏低 (7.6%)，排队护盘垫较薄；盘中曾炸板 5 次，存在一定抛压分歧；换手率偏高 (29.7%)，日内筹码松动明显"
+    },
+    {
+      "symbol": "688797.SH",
+      "name": "臻宝科技",
+      "sector": "半导体",
+      "board_shape": "分歧回封板",
+      "first_seal_time": "10:29:53",
+      "turnover_rate_pct": 29.4,
+      "broken_count": 2,
+      "continuation_score": 48.9,
+      "risk_reason": "封成比偏低 (3.6%)，排队护盘垫较薄；盘中曾炸板 2 次，存在一定抛压分歧；换手率偏高 (29.4%)，日内筹码松动明显"
+    }
+  ],
+  "t1_verification_summary": {
+    "has_verified_data": true,
+    "verified_snapshot_count": 2,
+    "verified_stock_count": 53,
+    "target_snapshot_id": "2026-12-10_auto",
+    "high_vs_trap_close_spread_pct": 0.8,
+    "high_prob_stats": {
+      "count": 6,
+      "win_rate_pct": 100.0,
+      "close_up_rate_pct": 66.7,
+      "re_seal_rate_pct": 50.0,
+      "avg_open_pct": 6.75,
+      "avg_high_pct": 8.21,
+      "avg_close_pct": 3.42
+    },
+    "good_premium_stats": {
+      "count": 10,
+      "win_rate_pct": 90.0,
+      "close_up_rate_pct": 80.0,
+      "re_seal_rate_pct": 50.0,
+      "avg_open_pct": 4.01,
+      "avg_high_pct": 7.73,
+      "avg_close_pct": 5.35
+    },
+    "trap_tier_stats": {
+      "count": 10,
+      "win_rate_pct": 70.0,
+      "close_up_rate_pct": 60.0,
+      "re_seal_rate_pct": 30.0,
+      "avg_open_pct": -2.16,
+      "avg_high_pct": 5.03,
+      "avg_close_pct": 2.62,
+      "avoid_loss_hit_rate_pct": 40.0
+    },
+    "best_hits": [
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "603357.SH",
+        "name": "设计总院",
+        "sector": "工程咨询",
+        "continuation_score": 52.0,
+        "tier_cn": "⚠️ 谨防低开/一日游",
+        "next_open_pct": 1.49,
+        "next_high_pct": 10.07,
+        "next_close_pct": 10.07,
+        "verdict_label": "🎯 连板晋级成功"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "000721.SZ",
+        "name": "西安饮食",
+        "sector": "酒店餐饮",
+        "continuation_score": 79.8,
+        "tier_cn": "🔥 极高概率续涨/晋级",
+        "next_open_pct": 9.93,
+        "next_high_pct": 10.07,
+        "next_close_pct": 10.07,
+        "verdict_label": "🎯 连板晋级成功"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "002467.SZ",
+        "name": "二六三",
+        "sector": "通信服务",
+        "continuation_score": 52.0,
+        "tier_cn": "⚠️ 谨防低开/一日游",
+        "next_open_pct": 2.56,
+        "next_high_pct": 10.06,
+        "next_close_pct": 10.06,
+        "verdict_label": "🎯 连板晋级成功"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "603360.SH",
+        "name": "百傲化学",
+        "sector": "农化制品",
+        "continuation_score": 55.0,
+        "tier_cn": "🟡 分化博弈·冲高兑现",
+        "next_open_pct": 5.02,
+        "next_high_pct": 10.04,
+        "next_close_pct": 10.04,
+        "verdict_label": "🎯 连板晋级成功"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "002017.SZ",
+        "name": "东信和平",
+        "sector": "通信设备",
+        "continuation_score": 66.5,
+        "tier_cn": "🔴 看好次日高开溢价",
+        "next_open_pct": 7.87,
+        "next_high_pct": 10.03,
+        "next_close_pct": 10.03,
+        "verdict_label": "🎯 连板晋级成功"
+      }
+    ],
+    "miss_cases": [
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "600933.SH",
+        "name": "爱柯迪",
+        "sector": "汽车零部件",
+        "continuation_score": 52.0,
+        "tier_cn": "⚠️ 谨防低开/一日游",
+        "next_close_pct": 5.01,
+        "reflection": "低分排雷标的超预期弱转强：多受突发题材消息催化驱动"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "002657.SZ",
+        "name": "中科金财",
+        "sector": "IT服务",
+        "continuation_score": 77.8,
+        "tier_cn": "🔥 极高概率续涨/晋级",
+        "next_close_pct": -1.75,
+        "reflection": "高分标的次日兑现回落：已反馈至因子IC校准，降低单一过热指标暴露"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "000066.SZ",
+        "name": "中国长城",
+        "sector": "计算机设备",
+        "continuation_score": 70.5,
+        "tier_cn": "🔴 看好次日高开溢价",
+        "next_close_pct": -1.78,
+        "reflection": "高分标的次日兑现回落：已反馈至因子IC校准，降低单一过热指标暴露"
+      },
+      {
+        "trade_date": "2026-12-09",
+        "symbol": "001255.SZ",
+        "name": "博菲电气",
+        "sector": "塑料制品",
+        "continuation_score": 79.0,
+        "tier_cn": "🔥 极高概率续涨/晋级",
+        "next_close_pct": -10.0,
+        "reflection": "高分标的次日兑现回落：已反馈至因子IC校准，降低单一过热指标暴露"
+      }
+    ],
+    "message": "累计完成 2 批归档、53 只涨停股次日真实行情核验：🔥极高概率组综合胜率 100.0%（次日均收 +3.42%），较⚠️排雷组超额溢价 +0.80%。"
+  },
+  "adaptive_strategy": {
+    "version": "v1.2",
+    "auto_update_enabled": true,
+    "updated_at": "2026-12-10 16:43:37",
+    "last_trigger": "复盘分析一键校准",
+    "verified_sample_count": 53,
+    "verified_snapshot_count": 2,
+    "active_regime_mode": "🔥 主升进攻模式 (88℃ · 强化主线共振与连板弹性)",
+    "base_weights": {
+      "seal_strength": 0.25,
+      "seal_timing": 0.2,
+      "chip_turnover": 0.2,
+      "sector_synergy": 0.15,
+      "streak_momentum": 0.1,
+      "cap_elasticity": 0.1
+    },
+    "effective_weights": {
+      "seal_strength": 0.2631,
+      "seal_timing": 0.2066,
+      "chip_turnover": 0.2004,
+      "sector_synergy": 0.1588,
+      "streak_momentum": 0.0914,
+      "cap_elasticity": 0.0797
+    },
+    "empirical_ic_by_factor": {
+      "seal_strength": 0.4298,
+      "seal_timing": 0.3508,
+      "chip_turnover": 0.1053,
+      "sector_synergy": -0.0204,
+      "streak_momentum": -0.2136,
+      "cap_elasticity": -0.163
+    },
+    "empirical_spread_by_factor": {
+      "seal_strength": 3.6,
+      "seal_timing": 2.64,
+      "chip_turnover": 0.84,
+      "sector_synergy": 1.17,
+      "streak_momentum": -3.03,
+      "cap_elasticity": -1.67
+    },
+    "regime_tilt_by_factor": {
+      "seal_strength": 0.94,
+      "seal_timing": 0.96,
+      "chip_turnover": 1.04,
+      "sector_synergy": 1.14,
+      "streak_momentum": 1.16,
+      "cap_elasticity": 0.96
+    },
+    "high_prob_threshold": 75.5,
+    "good_premium_threshold": 65.2,
+    "neutral_watch_threshold": 53.0,
+    "optimal_turnover_low_pct": 5.4,
+    "optimal_turnover_high_pct": 14.7,
+    "broken_board_penalty_pts": 13.0,
+    "cm20_bonus_pts": 8.7,
+    "dragon_role_bonus_mult": 1.12,
+    "late_sneak_cap_score": 52.0,
+    "rotten_board_cap_score": 48.0,
+    "update_summary": "策略版本 v1.2（累计学习 53 条T+1实盘样本 / 2 批归档 · 🔥 主升进攻模式 (88℃ · 强化主线共振与连板弹性)）：重点上调「封单硬度」权重至 26.3% (+1.3%)，收敛「市值容量」至 8.0% (-2.0%)；黄金换手带校准为 5.4%~14.7%，极高概率精选线 ≥75.5分。",
+    "strategies": [
+      {
+        "code": "S_SEAL",
+        "name": "策略一：封单锁筹硬度动态权重策略",
+        "category": "因子权重自学习 + 退潮护盘增强",
+        "auto_updatable": true,
+        "base_weight_pct": 25.0,
+        "current_weight_pct": 26.3,
+        "weight_delta_pct": 1.3,
+        "empirical_ic": 0.4298,
+        "empirical_spread_pct": 3.6,
+        "effectiveness_label": "🔥 强正Alpha贡献 (IC=+0.43)",
+        "active_params_text": "生效权重 26.3% (区间15%~35%) ｜ 强封流比 ≥2.0% · 强封成比 ≥45%",
+        "scoring_logic": "综合「封流比 (买一封单/流通市值) × 52%」与「封成比 (买一封单/成交额) × 48%」量化未成交排队抢筹资金厚度。",
+        "auto_update_logic": "统计历史已核验涨停股中『封单得分 vs 次日高开/冲高/收盘复合收益』截面 RankIC，并在市场炸板率升高或退潮期自动上调锁筹权重。",
+        "last_update_note": "自动上调 +1.3%（基准 25.0% → 当前 26.3%）"
+      },
+      {
+        "code": "S_TIMING",
+        "name": "策略二：首封时点与零炸板抗分歧定力策略",
+        "category": "因子权重自学习 + 炸板惩罚自校准",
+        "auto_updatable": true,
+        "base_weight_pct": 20.0,
+        "current_weight_pct": 20.7,
+        "weight_delta_pct": 0.7,
+        "empirical_ic": 0.3508,
+        "empirical_spread_pct": 2.64,
+        "effectiveness_label": "🔥 强正Alpha贡献 (IC=+0.35)",
+        "active_params_text": "生效权重 20.7% ｜ 单次炸板惩罚 -13.0分 · 尾盘警戒 ≥14:15",
+        "scoring_logic": "对 09:25~10:00 早盘黄金半小时一封到底赋予高分，对午后跟风板与反复炸板回封按开板次数阶梯扣分。",
+        "auto_update_logic": "跟踪 T+1 实盘中『炸板回封股 (broken_count≥1)』的次日平均收盘盈亏：若烂板次日普遍核按钮则自动加大炸板扣分系数并提权早盘铁板。",
+        "last_update_note": "自动上调 +0.7%（基准 20.0% → 当前 20.7%）"
+      },
+      {
+        "code": "S_TURNOVER",
+        "name": "策略三：倒U型筹码黄金换手自适应区间策略",
+        "category": "因子权重自学习 + 换手上下界动态拟合",
+        "auto_updatable": true,
+        "base_weight_pct": 20.0,
+        "current_weight_pct": 20.0,
+        "weight_delta_pct": 0.0,
+        "empirical_ic": 0.1053,
+        "empirical_spread_pct": 0.84,
+        "effectiveness_label": "🟢 稳健正向有效 (IC=+0.11)",
+        "active_params_text": "生效权重 20.0% ｜ 动态黄金换手带 5.4% ~ 14.7%",
+        "scoring_logic": "识别换手充分沉淀的实体板/T字板与低位巨额封单一字板，惩罚 >28% 死亡天量对倒板及 ≥3板缩量一字断层板。",
+        "auto_update_logic": "提取历史 T+1 成功晋级/收涨样本的真实换手率 25%~75% 分位区间，通过贝叶斯收缩自动漂移『最优黄金换手带上下界』。",
+        "last_update_note": "当前维持基准附近 (20.0%)"
+      },
+      {
+        "code": "S_SECTOR",
+        "name": "策略四：主线板块集群共振与龙头身位溢价策略",
+        "category": "因子权重自学习 + 主线抱团斜率校准",
+        "auto_updatable": true,
+        "base_weight_pct": 15.0,
+        "current_weight_pct": 15.9,
+        "weight_delta_pct": 0.9,
+        "empirical_ic": -0.0204,
+        "empirical_spread_pct": 1.17,
+        "effectiveness_label": "🟢 稳健正向有效 (IC=-0.02)",
+        "active_params_text": "生效权重 15.9% ｜ 龙头身位溢价乘数 1.12x",
+        "scoring_logic": "结合细分板块封板家数、板块封板成功率及个股身位（👑空间龙 / 🏛️容量中军 / ⚡首封先锋 / 🔗梯队助攻）赋分。",
+        "auto_update_logic": "对比主线集群涨停股与独苗孤板的次日溢价差；当市场进入🔥主升抱团期时自动上调板块共振权重与龙头身位加分乘数。",
+        "last_update_note": "自动上调 +0.9%（基准 15.0% → 当前 15.9%）"
+      },
+      {
+        "code": "S_MOMENTUM",
+        "name": "策略五：连板晋级梯度与 20cm/30cm 双创弹性策略",
+        "category": "因子权重自学习 + 10cm/20cm风格差校准",
+        "auto_updatable": true,
+        "base_weight_pct": 10.0,
+        "current_weight_pct": 9.1,
+        "weight_delta_pct": -0.9,
+        "empirical_ic": -0.2136,
+        "empirical_spread_pct": -3.03,
+        "effectiveness_label": "🛡️ 近期钝化降权 (IC=-0.21)",
+        "active_params_text": "生效权重 9.1% ｜ 20cm涨停动态加分 +8.7分",
+        "scoring_logic": "对 1进2、2进3 龙头分水岭及 N天M板反包妖股赋予高辨识度得分，并叠加科创/创业板 20cm 涨停弹性溢价。",
+        "auto_update_logic": "实时统计 T+1 核验中『20cm涨停股 vs 10cm主板涨停股』真实收益差，自动调节 20cm 弹性加分（+6.5~+14分）；退潮断板期自动降权高位接力。",
+        "last_update_note": "自动下调 -0.9%（基准 10.0% → 当前 9.1%）"
+      },
+      {
+        "code": "S_CAP",
+        "name": "策略六：流通市值容量与游资/机构风格漂移策略",
+        "category": "因子权重自学习 + 大小盘风格适配",
+        "auto_updatable": true,
+        "base_weight_pct": 10.0,
+        "current_weight_pct": 8.0,
+        "weight_delta_pct": -2.0,
+        "empirical_ic": -0.163,
+        "empirical_spread_pct": -1.67,
+        "effectiveness_label": "🛡️ 近期钝化降权 (IC=-0.16)",
+        "active_params_text": "生效权重 8.0% ｜ 游资黄金带 25~180亿 · 机构中军 >180亿",
+        "scoring_logic": "兼顾 25~180 亿游资量化高弹性接力盘与 >180 亿巨量成交机构趋势容量中军，折价流动性薄弱微盘股。",
+        "auto_update_logic": "根据近期大市值中军涨停股与中小盘游资连板股的 T+1 实测延续性自动校准容量因子权重。",
+        "last_update_note": "自动下调 -2.0%（基准 10.0% → 当前 8.0%）"
+      },
+      {
+        "code": "S_REGIME_VETO",
+        "name": "策略七：情绪周期门控与四大排雷封顶阈值自适应策略",
+        "category": "情绪周期门控 + 风控分数线自动校准",
+        "auto_updatable": true,
+        "base_weight_pct": null,
+        "current_weight_pct": null,
+        "weight_delta_pct": null,
+        "empirical_ic": null,
+        "empirical_spread_pct": null,
+        "effectiveness_label": "🛡️ 🔥门控生效",
+        "active_params_text": "🔥极高概率线 ≥75.5分 ｜ 🔴看好高开线 ≥65.2分 ｜ 尾盘封顶 ≤52分 · 烂板封顶 ≤48分",
+        "scoring_logic": "控制四档次日续涨评级切分阈值，并对 ST股、尾盘弱封偷袭板、天量反复炸板股、高位缩量断层板执行一票封顶否决。",
+        "auto_update_logic": "监控『🔥极高概率续涨组』实盘 T+1 胜率与市场情绪温度：若高分组实测胜率低于 62% 或处于❄️退潮防守期，自动上调入选分数门槛并下压尾盘/烂板封顶线（宁缺毋滥）；主升期且高胜率时适度提升捕捉灵敏度。",
+        "last_update_note": "当前入选线 ≥75.5分 / ≥65.2分"
+      }
+    ],
+    "evolution_history": [
+      {
+        "version": "v1.0",
+        "updated_at": "2026-12-10 16:33:38",
+        "trigger": "baseline_init",
+        "verified_samples": 0,
+        "regime_label": "先验基准初始化",
+        "summary": "初始化六维涨停续涨先验权重与四大排雷基准阈值",
+        "weights_pct": {
+          "seal_strength": 25.0,
+          "seal_timing": 20.0,
+          "chip_turnover": 20.0,
+          "sector_synergy": 15.0,
+          "streak_momentum": 10.0,
+          "cap_elasticity": 10.0
+        },
+        "thresholds": {
+          "high_prob_threshold": 77.0,
+          "good_premium_threshold": 66.0
+        }
+      },
+      {
+        "version": "v1.1",
+        "updated_at": "2026-12-10 16:40:47",
+        "trigger": "复盘分析一键校准",
+        "verified_samples": 53,
+        "regime_label": "🔥 主升进攻模式 (73℃ · 强化主线共振与连板弹性)",
+        "summary": "策略版本 v1.1（累计学习 53 条T+1实盘样本 / 2 批归档 · 🔥 主升进攻模式 (73℃ · 强化主线共振与连板弹性)）：重点上调「封单硬度」权重至 26.3% (+1.3%)，收敛「市值容量」至 8.0% (-2.0%)；黄金换手带校准为 5.4%~14.7%，极高概率精选线 ≥76.5分。",
+        "weights_pct": {
+          "seal_strength": 26.3,
+          "seal_timing": 20.7,
+          "chip_turnover": 20.0,
+          "sector_synergy": 15.9,
+          "streak_momentum": 9.1,
+          "cap_elasticity": 8.0
+        },
+        "thresholds": {
+          "high_prob_threshold": 76.5,
+          "good_premium_threshold": 66.0,
+          "optimal_turnover_low_pct": 5.4,
+          "optimal_turnover_high_pct": 14.7
+        }
+      },
+      {
+        "version": "v1.2",
+        "updated_at": "2026-12-10 16:43:37",
+        "trigger": "复盘分析一键校准",
+        "verified_samples": 53,
+        "regime_label": "🔥 主升进攻模式 (88℃ · 强化主线共振与连板弹性)",
+        "summary": "策略版本 v1.2（累计学习 53 条T+1实盘样本 / 2 批归档 · 🔥 主升进攻模式 (88℃ · 强化主线共振与连板弹性)）：重点上调「封单硬度」权重至 26.3% (+1.3%)，收敛「市值容量」至 8.0% (-2.0%)；黄金换手带校准为 5.4%~14.7%，极高概率精选线 ≥75.5分。",
+        "weights_pct": {
+          "seal_strength": 26.3,
+          "seal_timing": 20.7,
+          "chip_turnover": 20.0,
+          "sector_synergy": 15.9,
+          "streak_momentum": 9.1,
+          "cap_elasticity": 8.0
+        },
+        "thresholds": {
+          "high_prob_threshold": 75.5,
+          "good_premium_threshold": 65.2,
+          "optimal_turnover_low_pct": 5.4,
+          "optimal_turnover_high_pct": 14.7
+        }
+      }
+    ]
+  },
+  "tomorrow_playbook": [
+    "🎯 【核心主线聚焦】优先围绕「旅游及景区、通信服务、汽车零部件」前排梯队展开，重点跟踪高分精选池：峨眉山Ａ(000888.SZ·87.1分)、西安饮食(000721.SZ·81.4分)、东信和平(002017.SZ·80.3分)。",
+    "⏱️ 【09:20~09:25 竞价锚点】当前自适应极高概率门槛为 ≥75.5 分；次日竞价若高开 +2.5%~+7.0% 且封单/量比未明显撤单，属标准强更强信号；若核心高标竞价意外水下低开 <-2%，视为情绪不及预期放弃追高。",
+    "🔄 【换手接力甜点区】策略自校准当前黄金换手带为 5.4%~14.7%，开盘后前 15 分钟分歧不破分时均价线的换手回封板性价比高于缩量顶一字。",
+    "🚨 【高危排雷禁区】坚决回避 荣联科技(分歧回封板)、冰山冷热(分歧回封板)、中京电子(分歧回封板) 等触发风控封顶标的，持仓者若次日早盘不能迅速弱转强应果断兑现控险。"
+  ],
+  "saved_files": {
+    "review_markdown_path": "data/limit_up/reviews/2026-12-10_limit_up_review_analysis.md",
+    "review_json_path": "data/limit_up/reviews/2026-12-10_limit_up_review_analysis.json",
+    "strategy_state_path": "data/limit_up/adaptive_strategy_state.json"
+  },
+  "markdown_report": "# 📊 A股涨停板深度复盘分析与自适应打分策略进化报告（2026-12-10）\n\n- **复盘生成时间**：`2026-12-10 16:43:49` ｜ **交易时段**：当日已收盘 (2026-12-10 全天封板定格)\n- **情绪周期定位**：**主升亢奋发酵期**（情绪温度 **73℃**）\n- **全市场涨停生态**：封死涨停 **59** 只（10cm 主板 55 只 / 20cm+ 双创北证 4 只 / ST 0 只）｜ 炸板 **30** 只 ｜ 封板率 **66.3%**\n- **封单与成交沉淀**：买一排队总封单 **36.61 亿元** ｜ 涨停池总成交 **376.21 亿元** ｜ 最高空间 **4 连板**\n- **当前生效打分策略版本**：`v1.2`（🔥 主升进攻模式 (88℃ · 强化主线共振与连板弹性)）\n\n> **核心复盘摘要**：情绪温度 73℃，封板率达 66.3%，最高连板拓展至 4 板，全市场买一锁仓封单合计 36.61 亿元。资金接力意愿极强，核心主线具备强溢价惯性，但需警惕后排跟风缩量加速后的分歧。\n\n---\n\n## 一、连板晋级梯队与空间高度复盘\n\n| 连板梯队身位 | 涨停家数 | 占比 | 梯队续涨均分 | 平均封单(百万) | 平均换手率 | 极高概率数 | 代表标杆个股 | 梯队结构诊断 |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |\n| **4连板及以上 (高标空间龙)** | 2 | 3.4% | 66.7 | 107.9 | 15.1% | 1 | 西安饮食(000721.SZ·酒店餐饮·81.4分)、会稽山(601579.SH·非白酒·51.9分) | 高标梯队共 2 只，均分 66.7，重点观察换手承接防缩量断层 |\n| **3连板 (2进3成妖分水岭)** | 4 | 6.8% | 63.4 | 65.5 | 11.4% | 0 | 银宝山新(002786.SZ·专用设备·75.3分)、二六三(002467.SZ·通信服务·73.5分)、诚邦股份(603316.SH·半导体·55.0分)、百傲化学(603360.SH·农化制品·49.9分) | 高标梯队共 4 只，均分 63.4，重点观察换手承接防缩量断层 |\n| **2连板 (1进2确认接力梯队)** | 7 | 11.9% | 75.6 | 102.3 | 6.1% | 4 | 峨眉山Ａ(000888.SZ·旅游及景区·87.1分)、东信和平(002017.SZ·通信设备·80.3分)、西藏旅游(600749.SH·旅游及景区·79.2分)、华新精科(603370.SH·电机·77.8分) | 1进2中坚层 7 只（极高概率 4 只），是次日 2进3 龙头核心选股池 |\n| **首板涨停 (新题材发酵底座)** | 46 | 78.0% | 62.2 | 53.6 | 11.2% | 2 | 华东重机(002685.SZ·工程机械·78.3分)、百洋股份(002696.SZ·饲料·78.2分)、梦网科技(002123.SZ·通信服务·75.0分)、荣丰控股(000668.SZ·房地产开发·75.0分) | 首板储备 46 只（占 78.0%），优选早盘首封先锋博弈次日 1进2 溢价 |\n\n## 二、核心主线板块集群与龙头阵眼复盘\n\n| 细分板块 (大类赛道) | 封板/炸板 | 封板率 | 最高板 | 总封单(百万) | 空间龙 | 首封先锋 | 容量中军 | 梯队阵型 | 板块复盘研判 |\n| :--- | :---: | :---: | :---: | :---: | :--- | :--- | :--- | :--- | :--- |\n| **旅游及景区** (大消费与商贸文旅) | 6 / 1 | 85.7% | 2板 | 276.5 | 峨眉山Ａ (2连板) | 峨眉山Ａ (09:32首封) | 峨眉山Ａ (69亿市值) | ⚡ 主线集群双核共振 | 封板率 86%、合计封单 276 百万，前排核心 峨眉山Ａ(87.1分) 锁筹有力，次日板块持续性预期强。 |\n| **通信服务** (AI算力与数字经济) | 3 / 0 | 100.0% | 3板 | 187.0 | 二六三 (3连板) | 北纬科技 (09:30首封) | 二六三 (76亿市值) | ⚡ 主线集群双核共振 | 封板率 100%、合计封单 187 百万，前排核心 二六三(73.5分) 锁筹有力，次日板块持续性预期强。 |\n| **汽车零部件** (汽车与智能驾驶) | 3 / 0 | 100.0% | 1板 | 92.9 | 远东传动 (首板涨停) | 福达股份 (09:30首封) | 福达股份 (78亿市值) | ⚡ 主线集群双核共振 | 封板率 100%、合计封单 93 百万，前排核心 远东传动(73.9分) 锁筹有力，次日板块持续性预期强。 |\n| **房地产开发** (大金融与基建交运) | 3 / 0 | 100.0% | 1板 | 59.1 | 荣丰控股 (首板反包 (6天3板)) | 荣丰控股 (09:59首封) | 电子城 (41亿市值) | ⚡ 主线集群双核共振 | 封板率 100%、合计封单 59 百万，前排核心 荣丰控股(75.0分) 锁筹有力，次日板块持续性预期强。 |\n| **通信设备** (AI算力与数字经济) | 2 / 1 | 66.7% | 2板 | 174.1 | 东信和平 (2连板 (6天3板)) | 东信和平 (09:30首封) | 恒宝股份 (68亿市值) | ⚡ 主线集群双核共振 | 板块封板 2 只（最高 2 板），均分 68.9 分，观察次日能否放量扩散晋级。 |\n| **家居用品** (大消费与商贸文旅) | 2 / 0 | 100.0% | 1板 | 104.1 | 德尔未来 (首板涨停) | 大亚圣象 (09:36首封) | 德尔未来 (68亿市值) | ⚡ 主线集群双核共振 | 封板率 100%、合计封单 104 百万，前排核心 德尔未来(73.5分) 锁筹有力，次日板块持续性预期强。 |\n| **白酒** (大消费与商贸文旅) | 2 / 0 | 100.0% | 1板 | 174.7 | 舍得酒业 (首板涨停) | 舍得酒业 (09:41首封) | 酒鬼酒 (114亿市值) | ⚡ 主线集群双核共振 | 封板率 100%、合计封单 175 百万，前排核心 舍得酒业(73.1分) 锁筹有力，次日板块持续性预期强。 |\n| **半导体** (半导体与电子硬件) | 2 / 7 | 22.2% | 3板 | 116.6 | 诚邦股份 (3连板) | 诚邦股份 (09:30首封) | 臻宝科技 (62亿市值) | ⚡ 主线集群双核共振 | 板块内封死 2 只但炸板 7 只，日内兑现分歧明显，仅看前排活口 诚邦股份 竞价承接，严禁追后排跟风。 |\n\n## 三、盘口强弱异动与高危一日游排雷复盘\n\n### 1. 早盘硬核铁板标杆（10:05 前一封到底 · 零炸板）\n- **峨眉山Ａ (`000888.SZ` · 旅游及景区 · 2连板)**：首封 `09:32:15`，封单 156.9 百万（封成比 25.3%），换手 9.1%，续涨评分 **87.1 分**（🔥 极高概率续涨/晋级）。\n- **西安饮食 (`000721.SZ` · 酒店餐饮 · 4连板 (7天5板))**：首封 `09:31:12`，封单 166.5 百万（封成比 30.2%），换手 13.0%，续涨评分 **81.4 分**（🔥 极高概率续涨/晋级）。\n- **东信和平 (`002017.SZ` · 通信设备 · 2连板 (6天3板))**：首封 `09:30:33`，封单 112.9 百万（封成比 17.8%），换手 7.0%，续涨评分 **80.3 分**（🔥 极高概率续涨/晋级）。\n- **华新精科 (`603370.SH` · 电机 · 2连板)**：首封 `09:30:02`，封单 182.4 百万（封成比 240.0%），换手 3.3%，续涨评分 **77.8 分**（🔥 极高概率续涨/晋级）。\n- **银宝山新 (`002786.SZ` · 专用设备 · 3连板)**：首封 `09:25:00`，封单 127.4 百万（封成比 335.4%），换手 1.0%，续涨评分 **75.3 分**（🔴 看好次日高开溢价）。\n- **梦网科技 (`002123.SZ` · 通信服务 · 首板反包 (3天2板))**：首封 `09:31:15`，封单 30.5 百万（封成比 14.9%），换手 3.5%，续涨评分 **75.0 分**（🔴 看好次日高开溢价）。\n\n### 2. 一日游 / 核按钮高危排雷警示名单\n- ⚠️ **荣联科技 (`002642.SZ` · IT服务 · 分歧回封板)**：评分仅 **39.8 分**（首封 `09:31:06` / 换手 48.2% / 炸板 24 次）—— 封成比偏低 (0.4%)，排队护盘垫较薄；盘中曾炸板 24 次，存在一定抛压分歧；死亡天量换手 (48.2%)，主力借涨停对倒派发嫌疑大。\n- ⚠️ **冰山冷热 (`000530.SZ` · 通用设备 · 分歧回封板)**：评分仅 **42.8 分**（首封 `10:28:42` / 换手 32.9% / 炸板 5 次）—— 封成比偏低 (3.8%)，排队护盘垫较薄；盘中曾炸板 5 次，存在一定抛压分歧；死亡天量换手 (32.9%)，主力借涨停对倒派发嫌疑大。\n- ⚠️ **中京电子 (`002579.SZ` · 元件 · 分歧回封板)**：评分仅 **44.9 分**（首封 `10:31:24` / 换手 34.0% / 炸板 1 次）—— 封成比偏低 (2.0%)，排队护盘垫较薄；盘中曾炸板 1 次，存在一定抛压分歧；死亡天量换手 (34.0%)，主力借涨停对倒派发嫌疑大。\n- ⚠️ **天娱数科 (`002354.SZ` · 广告营销 · 分歧回封板)**：评分仅 **45.5 分**（首封 `10:02:33` / 换手 23.5% / 炸板 2 次）—— 封成比偏低 (0.8%)，排队护盘垫较薄；盘中曾炸板 2 次，存在一定抛压分歧；换手率偏高 (23.5%)，日内筹码松动明显。\n- ⚠️ **盛邦安全 (`688651.SH` · 软件开发 · 分歧回封板)**：评分仅 **47.9 分**（首封 `09:32:11` / 换手 29.7% / 炸板 5 次）—— 封成比偏低 (7.6%)，排队护盘垫较薄；盘中曾炸板 5 次，存在一定抛压分歧；换手率偏高 (29.7%)，日内筹码松动明显。\n- ⚠️ **臻宝科技 (`688797.SH` · 半导体 · 分歧回封板)**：评分仅 **48.9 分**（首封 `10:29:53` / 换手 29.4% / 炸板 2 次）—— 封成比偏低 (3.6%)，排队护盘垫较薄；盘中曾炸板 2 次，存在一定抛压分歧；换手率偏高 (29.4%)，日内筹码松动明显。\n\n## 四、本地归档 T+1 实盘回测验证与盈亏归因\n\n- **验证概览**：累计完成 2 批归档、53 只涨停股次日真实行情核验：🔥极高概率组综合胜率 100.0%（次日均收 +3.42%），较⚠️排雷组超额溢价 +0.80%。\n- **🔥极高概率组 (6只)**：实盘综合胜率 **100.0%** ｜ 次日均开 **+6.75%** ｜ 盘中均高 **+8.21%** ｜ 次日均收 **+3.42%** ｜ 连板晋级率 **50.0%**\n- **⚠️排雷警示组 (10只)**：次日均收 **+2.62%** ｜ 成功规避收跌/零溢价命中率 **40.0%**\n- **历史最佳命中标杆**：设计总院(2026-12-09 评分52.0 → 次日收+10.07%)；西安饮食(2026-12-09 评分79.8 → 次日收+10.07%)；二六三(2026-12-09 评分52.0 → 次日收+10.06%)；百傲化学(2026-12-09 评分55.0 → 次日收+10.04%)\n\n## 五、可以自动更新的涨停股打分策略清单与当前自校准参数\n\n> **策略进化说明**：策略版本 v1.2（累计学习 53 条T+1实盘样本 / 2 批归档 · 🔥 主升进攻模式 (88℃ · 强化主线共振与连板弹性)）：重点上调「封单硬度」权重至 26.3% (+1.3%)，收敛「市值容量」至 8.0% (-2.0%)；黄金换手带校准为 5.4%~14.7%，极高概率精选线 ≥75.5分。\n\n| 策略代码与名称 | 自动更新类型 | 基准权重 → 当前权重 | 实测有效性 | 当前生效动态参数 | 自动更新校准机制 |\n| :--- | :--- | :---: | :--- | :--- | :--- |\n| **策略一：封单锁筹硬度动态权重策略** (`S_SEAL`) | 因子权重自学习 + 退潮护盘增强 | 25.0% → **26.3%** (+1.3%) | 🔥 强正Alpha贡献 (IC=+0.43) | 生效权重 26.3% (区间15%~35%) ｜ 强封流比 ≥2.0% · 强封成比 ≥45% | 统计历史已核验涨停股中『封单得分 vs 次日高开/冲高/收盘复合收益』截面 RankIC，并在市场炸板率升高或退潮期自动上调锁筹权重。 |\n| **策略二：首封时点与零炸板抗分歧定力策略** (`S_TIMING`) | 因子权重自学习 + 炸板惩罚自校准 | 20.0% → **20.7%** (+0.7%) | 🔥 强正Alpha贡献 (IC=+0.35) | 生效权重 20.7% ｜ 单次炸板惩罚 -13.0分 · 尾盘警戒 ≥14:15 | 跟踪 T+1 实盘中『炸板回封股 (broken_count≥1)』的次日平均收盘盈亏：若烂板次日普遍核按钮则自动加大炸板扣分系数并提权早盘铁板。 |\n| **策略三：倒U型筹码黄金换手自适应区间策略** (`S_TURNOVER`) | 因子权重自学习 + 换手上下界动态拟合 | 20.0% → **20.0%** (+0.0%) | 🟢 稳健正向有效 (IC=+0.11) | 生效权重 20.0% ｜ 动态黄金换手带 5.4% ~ 14.7% | 提取历史 T+1 成功晋级/收涨样本的真实换手率 25%~75% 分位区间，通过贝叶斯收缩自动漂移『最优黄金换手带上下界』。 |\n| **策略四：主线板块集群共振与龙头身位溢价策略** (`S_SECTOR`) | 因子权重自学习 + 主线抱团斜率校准 | 15.0% → **15.9%** (+0.9%) | 🟢 稳健正向有效 (IC=-0.02) | 生效权重 15.9% ｜ 龙头身位溢价乘数 1.12x | 对比主线集群涨停股与独苗孤板的次日溢价差；当市场进入🔥主升抱团期时自动上调板块共振权重与龙头身位加分乘数。 |\n| **策略五：连板晋级梯度与 20cm/30cm 双创弹性策略** (`S_MOMENTUM`) | 因子权重自学习 + 10cm/20cm风格差校准 | 10.0% → **9.1%** (-0.9%) | 🛡️ 近期钝化降权 (IC=-0.21) | 生效权重 9.1% ｜ 20cm涨停动态加分 +8.7分 | 实时统计 T+1 核验中『20cm涨停股 vs 10cm主板涨停股』真实收益差，自动调节 20cm 弹性加分（+6.5~+14分）；退潮断板期自动降权高位接力。 |\n| **策略六：流通市值容量与游资/机构风格漂移策略** (`S_CAP`) | 因子权重自学习 + 大小盘风格适配 | 10.0% → **8.0%** (-2.0%) | 🛡️ 近期钝化降权 (IC=-0.16) | 生效权重 8.0% ｜ 游资黄金带 25~180亿 · 机构中军 >180亿 | 根据近期大市值中军涨停股与中小盘游资连板股的 T+1 实测延续性自动校准容量因子权重。 |\n| **策略七：情绪周期门控与四大排雷封顶阈值自适应策略** (`S_REGIME_VETO`) | 情绪周期门控 + 风控分数线自动校准 | 门控阈值动态调节 | 🛡️ 🔥门控生效 | 🔥极高概率线 ≥75.5分 ｜ 🔴看好高开线 ≥65.2分 ｜ 尾盘封顶 ≤52分 · 烂板封顶 ≤48分 | 监控『🔥极高概率续涨组』实盘 T+1 胜率与市场情绪温度：若高分组实测胜率低于 62% 或处于❄️退潮防守期，自动上调入选分数门槛并下压尾盘/烂板封顶线（宁缺毋滥）；主升期且高胜率时适度提升捕捉灵敏度。 |\n\n## 六、明日集合竞价与接力实操纪律剧本\n\n- 🎯 【核心主线聚焦】优先围绕「旅游及景区、通信服务、汽车零部件」前排梯队展开，重点跟踪高分精选池：峨眉山Ａ(000888.SZ·87.1分)、西安饮食(000721.SZ·81.4分)、东信和平(002017.SZ·80.3分)。\n- ⏱️ 【09:20~09:25 竞价锚点】当前自适应极高概率门槛为 ≥75.5 分；次日竞价若高开 +2.5%~+7.0% 且封单/量比未明显撤单，属标准强更强信号；若核心高标竞价意外水下低开 <-2%，视为情绪不及预期放弃追高。\n- 🔄 【换手接力甜点区】策略自校准当前黄金换手带为 5.4%~14.7%，开盘后前 15 分钟分歧不破分时均价线的换手回封板性价比高于缩量顶一字。\n- 🚨 【高危排雷禁区】坚决回避 荣联科技(分歧回封板)、冰山冷热(分歧回封板)、中京电子(分歧回封板) 等触发风控封顶标的，持仓者若次日早盘不能迅速弱转强应果断兑现控险。\n"
+}

@@ -1,0 +1,21 @@
+services:
+  quant-ah:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: quant-ah:latest
+    container_name: quant-ah
+    restart: unless-stopped
+    ports:
+      - "${QUANT_PORT:-8688}:8688"
+    environment:
+      TZ: Asia/Shanghai
+      QUANT_HOST: 0.0.0.0
+      QUANT_PORT: 8688
+      # 可选运行模式: all (默认: Web + 日历自动复盘) | web-only | monitor-only
+      QUANT_MODE: ${QUANT_MODE:-all}
+      QUANT_OFFLINE: ${QUANT_OFFLINE:-false}
+    volumes:
+      # 持久化 DuckDB/Parquet 决策数仓、SQLite 状态库、涨停快照与每日复盘归档
+      - ./data:/app/data
+      - ./reports:/app/reports

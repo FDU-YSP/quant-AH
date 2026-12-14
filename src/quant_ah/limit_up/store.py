@@ -4,16 +4,18 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 import json
 import logging
+import os
 from pathlib import Path
 import threading
 from typing import Any
 import urllib.request
+import uuid
 
 import numpy as np
 import pandas as pd
 
 from quant_ah.core.config import DATA_DIR
-from quant_ah.limit_up.models import LimitUpDashboardResponse
+from quant_ah.limit_up.models import LimitUpDashboardResponse, LimitUpPersistenceStatus
 from quant_ah.limit_up.provider import AShareLimitUpProvider
 
 logger = logging.getLogger(__name__)
@@ -68,14 +70,27 @@ class LimitUpSnapshotStore:
 
     def _save_parquet_df(self, df: pd.DataFrame) -> None:
         with self._lock:
-            tmp = self.parquet_file.with_suffix(".parquet.tmp")
-            df.to_parquet(tmp, index=False)
-            tmp.replace(self.parquet_file)
+            self.storage_dir.mkdir(parents=True, exist_ok=True)
+            tmp = self.parquet_file.with_name(
+                f".{self.parquet_file.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp.parquet"
+            )
+            try:
+                df.to_parquet(tmp, index=False)
+                tmp.replace(self.parquet_file)
+            finally:
+                if tmp.exists():
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
+
+    def get_parquet_df(self) -> pd.DataFrame:
+        return self._load_parquet_df().copy()
 
     def _disk_usage_kb(self) -> float:
         total_bytes = 0
         for p in self.storage_dir.rglob("*"):
-            if p.is_file() and not p.name.endswith(".tmp"):
+            if p.is_file() and ".tmp" not in p.name:
                 try:
                     total_bytes += p.stat().st_size
                 except OSError:
@@ -85,18 +100,15 @@ class LimitUpSnapshotStore:
     # ------------------------------------------------------------------
     # Save Snapshot (Parquet + CSV + JSON + Markdown)
     # ------------------------------------------------------------------
-    def save_snapshot(
+    def _build_snapshot_rows(
         self,
         dashboard: LimitUpDashboardResponse,
-        note: str = "",
-        saved_at: datetime | None = None,
-    ) -> dict[str, Any]:
-        now = saved_at or datetime.now()
-        ts_str = now.strftime("%Y-%m-%d %H:%M:%S")
-        # Minute-level snapshot ID avoids accidental duplicate spam while preserving 11:30 vs 15:00 snapshots
-        snapshot_id = f"{dashboard.trade_date}_{now.strftime('%H%M%S')}"
-        clean_note = (note or "").strip()
-
+        snapshot_id: str,
+        ts_str: str,
+        clean_note: str,
+        is_auto_persisted: bool = False,
+    ) -> list[dict[str, Any]]:
+        strat_ver = dashboard.adaptive_strategy.version if dashboard.adaptive_strategy else "v1.0"
         rows: list[dict[str, Any]] = []
         for sec_group in dashboard.sectors:
             for st in sec_group.stocks:
@@ -108,6 +120,8 @@ class LimitUpSnapshotStore:
                         "saved_at": ts_str,
                         "market_session_label": dashboard.market_session_label,
                         "note": clean_note,
+                        "is_auto_persisted": bool(is_auto_persisted),
+                        "strategy_version": strat_ver,
                         "symbol": st.symbol,
                         "code": st.code,
                         "name": st.name,
@@ -119,11 +133,17 @@ class LimitUpSnapshotStore:
                         "sector_role": st.sector_role,
                         "sector_sealed_count": int(st.sector_sealed_count),
                         "streak_count": int(st.streak_count),
+                        "zt_days_window": int(st.zt_days_window),
+                        "zt_count_in_window": int(st.zt_count_in_window),
                         "zt_stats_label": st.zt_stats_label,
                         "board_shape": st.board_shape,
                         "saved_price": float(st.price),
                         "prev_close": float(st.prev_close),
+                        "open_price": float(st.open_price),
+                        "low_price": float(st.low_price),
                         "pct_chg": float(st.pct_chg),
+                        "open_pct": float(st.open_pct),
+                        "intraday_amplitude_pct": float(st.intraday_amplitude_pct),
                         "first_seal_time": st.first_seal_time,
                         "last_seal_time": st.last_seal_time,
                         "seal_funds_cny_mn": float(st.seal_funds_cny_mn),
@@ -133,6 +153,7 @@ class LimitUpSnapshotStore:
                         "turnover_rate_pct": float(st.turnover_rate_pct),
                         "turnover_cny_mn": float(st.turnover_cny_mn),
                         "float_mkt_cap_bn": float(st.float_mkt_cap_bn),
+                        "total_mkt_cap_bn": float(st.total_mkt_cap_bn),
                         "broken_count": int(st.broken_count),
                         "continuation_score": float(st.continuation_score),
                         "next_day_up_prob_pct": float(st.next_day_up_prob_pct),
@@ -164,11 +185,58 @@ class LimitUpSnapshotStore:
                         "verdict_label": "⏳ 待次日开盘验证",
                     }
                 )
+        return rows
 
+    def save_snapshot(
+        self,
+        dashboard: LimitUpDashboardResponse,
+        note: str = "",
+        saved_at: datetime | None = None,
+        snapshot_id_override: str | None = None,
+        is_auto_persisted: bool = False,
+    ) -> dict[str, Any]:
+        now = saved_at or datetime.now()
+        ts_str = now.strftime("%Y-%m-%d %H:%M:%S")
+        snapshot_id = snapshot_id_override or f"{dashboard.trade_date}_{now.strftime('%H%M%S')}"
+        clean_note = (note or "").strip()
+
+        rows = self._build_snapshot_rows(
+            dashboard=dashboard,
+            snapshot_id=snapshot_id,
+            ts_str=ts_str,
+            clean_note=clean_note,
+            is_auto_persisted=is_auto_persisted,
+        )
         new_df = pd.DataFrame(rows)
+        verify_cols = [
+            "verify_status",
+            "verified_at",
+            "verify_trade_date",
+            "next_open_price",
+            "next_high_price",
+            "next_low_price",
+            "next_close_price",
+            "next_open_pct",
+            "next_high_pct",
+            "next_low_pct",
+            "next_close_pct",
+            "hit_next_limit_up",
+            "verdict_label",
+        ]
         with self._lock:
             existing_df = self._load_parquet_df()
             if not existing_df.empty and "snapshot_id" in existing_df.columns:
+                prev_same = existing_df[existing_df["snapshot_id"] == snapshot_id]
+                if not prev_same.empty and not new_df.empty and "verify_status" in prev_same.columns:
+                    verified_prev = prev_same[prev_same["verify_status"] != "PENDING_NEXT_DAY"]
+                    if not verified_prev.empty:
+                        v_map = verified_prev.drop_duplicates("symbol", keep="last").set_index("symbol")
+                        for idx in new_df.index:
+                            sym = str(new_df.at[idx, "symbol"])
+                            if sym in v_map.index:
+                                for vc in verify_cols:
+                                    if vc in v_map.columns:
+                                        new_df.at[idx, vc] = v_map.at[sym, vc]
                 existing_df = existing_df[existing_df["snapshot_id"] != snapshot_id]
                 merged_df = pd.concat([existing_df, new_df], ignore_index=True)
             else:
@@ -182,6 +250,7 @@ class LimitUpSnapshotStore:
                 "snapshot_id": snapshot_id,
                 "saved_at": ts_str,
                 "note": clean_note,
+                "is_auto_persisted": is_auto_persisted,
             }
             batch_json_path = self.batches_dir / f"{snapshot_id}.json"
             daily_json_path = self.daily_dir / f"{dashboard.trade_date}_limit_up_snapshot.json"
@@ -199,6 +268,8 @@ class LimitUpSnapshotStore:
                 self._render_markdown_archive(dashboard, snapshot_id, ts_str, clean_note, new_df),
                 encoding="utf-8",
             )
+            total_snaps = int(merged_df["snapshot_id"].nunique()) if not merged_df.empty else 0
+            total_rows = int(len(merged_df))
 
         return {
             "saved": True,
@@ -206,10 +277,13 @@ class LimitUpSnapshotStore:
             "trade_date": dashboard.trade_date,
             "saved_at": ts_str,
             "note": clean_note,
+            "is_auto_persisted": is_auto_persisted,
             "stock_count": len(rows),
             "sector_count": len(dashboard.sectors),
             "high_prob_count": dashboard.high_prob_count,
             "good_premium_count": dashboard.good_premium_count,
+            "total_snapshots": total_snaps,
+            "total_saved_rows": total_rows,
             "files": {
                 "parquet_path": str(self._rel_or_abs(self.parquet_file)),
                 "csv_path": str(self._rel_or_abs(daily_csv_path)),
@@ -219,6 +293,63 @@ class LimitUpSnapshotStore:
             },
             "disk_size_kb": self._disk_usage_kb(),
         }
+
+    def auto_persist_daily_snapshot(
+        self,
+        dashboard: LimitUpDashboardResponse,
+        saved_at: datetime | None = None,
+    ) -> LimitUpPersistenceStatus:
+        """Automatically persists today's complete limit-up pool & sector metrics locally."""
+        auto_id = f"{dashboard.trade_date}_auto"
+        res = self.save_snapshot(
+            dashboard=dashboard,
+            note="系统自动持久化涨停快照",
+            saved_at=saved_at,
+            snapshot_id_override=auto_id,
+            is_auto_persisted=True,
+        )
+        return LimitUpPersistenceStatus(
+            auto_persisted=True,
+            snapshot_id=res["snapshot_id"],
+            saved_at=res["saved_at"],
+            latest_snapshot_id=res["snapshot_id"],
+            last_saved_at=res["saved_at"],
+            storage_dir=self._rel_or_abs(self.storage_dir),
+            total_snapshots=res["total_snapshots"],
+            total_saved_rows=res["total_saved_rows"],
+            disk_size_kb=res["disk_size_kb"],
+            daily_csv_path=res["files"]["csv_path"],
+            daily_json_path=res["files"]["json_path"],
+            daily_md_path=res["files"]["markdown_path"],
+            parquet_path=res["files"]["parquet_path"],
+            files=res["files"],
+        )
+
+    def get_persistence_status(self, trade_date: str | None = None) -> LimitUpPersistenceStatus:
+        info = self.list_snapshots()
+        snaps = info.get("snapshots") or []
+        matched = next((s for s in snaps if trade_date and s["trade_date"] == trade_date), snaps[0] if snaps else None)
+        return LimitUpPersistenceStatus(
+            auto_persisted=bool(matched),
+            snapshot_id=matched["snapshot_id"] if matched else None,
+            saved_at=matched["saved_at"] if matched else None,
+            latest_snapshot_id=matched["snapshot_id"] if matched else None,
+            last_saved_at=matched["saved_at"] if matched else None,
+            storage_dir=info["storage_dir"],
+            total_snapshots=info["total_snapshots"],
+            total_saved_rows=info["total_saved_rows"],
+            disk_size_kb=info["disk_size_kb"],
+            daily_csv_path=matched["csv_file"] if matched else None,
+            daily_json_path=matched["json_file"] if matched else None,
+            daily_md_path=matched["md_file"] if matched else None,
+            parquet_path=info["parquet_path"],
+            files={
+                "parquet_path": info["parquet_path"],
+                "csv_path": matched["csv_file"] if matched else "",
+                "json_path": matched["json_file"] if matched else "",
+                "markdown_path": matched["md_file"] if matched else "",
+            } if matched else {"parquet_path": info["parquet_path"]},
+        )
 
     def _rel_or_abs(self, path: Path) -> str:
         try:
@@ -243,15 +374,24 @@ class LimitUpSnapshotStore:
             "sector_role": "板块身位",
             "board_shape": "封板形态",
             "saved_price": "封板涨停价(元)",
+            "prev_close": "昨收价(元)",
+            "open_price": "开盘价(元)",
+            "low_price": "盘中最低价(元)",
             "pct_chg": "当日涨幅(%)",
+            "open_pct": "开盘涨幅(%)",
+            "intraday_amplitude_pct": "日内振幅(%)",
             "first_seal_time": "首次封板时间",
             "last_seal_time": "最后封板时间",
             "seal_funds_cny_mn": "买一封单额(百万元)",
+            "bid1_lots": "买一排队手数",
             "seal_to_turnover_pct": "封成比(%)",
             "seal_to_float_pct": "封流比(%)",
             "turnover_rate_pct": "换手率(%)",
+            "turnover_cny_mn": "当日成交额(百万元)",
             "broken_count": "炸板次数",
             "float_mkt_cap_bn": "流通市值(亿元)",
+            "total_mkt_cap_bn": "总市值(亿元)",
+            "strategy_version": "打分策略版本",
             "continuation_score": "次日续涨综合分",
             "next_day_up_prob_pct": "预估续涨胜率(%)",
             "tier_cn": "次日续涨评级",
@@ -287,9 +427,14 @@ class LimitUpSnapshotStore:
             f"- **落盘保存时间**：`{saved_at}`",
         ]
         if dashboard is not None:
+            emo_txt = (
+                dashboard.market_emotion_label
+                if "℃" in dashboard.market_emotion_label
+                else f"{dashboard.market_emotion_label} ({dashboard.market_emotion_score:.0f}℃)"
+            )
             lines.extend(
                 [
-                    f"- **行情时段与情绪**：{dashboard.market_session_label} ｜ {dashboard.market_emotion_label} ({dashboard.market_emotion_score:.0f}℃)",
+                    f"- **行情时段与情绪**：{dashboard.market_session_label} ｜ {emo_txt}",
                     f"- **封板全貌**：封死涨停 **{dashboard.total_sealed_count}** 只 ｜ 炸板 **{dashboard.total_broken_count}** 只 ｜ 封板率 **{dashboard.market_seal_rate_pct:.1f}%** ｜ 最高空间 **{dashboard.max_streak_count} 连板**",
                     f"- **量化分层**：🔥极高概率续涨 **{dashboard.high_prob_count}** 只 ｜ 🔴看好高开溢价 **{dashboard.good_premium_count}** 只",
                 ]
@@ -459,7 +604,7 @@ class LimitUpSnapshotStore:
         sub = df[df["snapshot_id"] == target_id].sort_values(
             ["sector", "continuation_score"], ascending=[True, False]
         )
-        tmp_csv = self.storage_dir / f"_export_{target_id}.tmp.csv"
+        tmp_csv = self.storage_dir / f"._export_{target_id}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp.csv"
         try:
             self._write_readable_csv(sub, tmp_csv)
             content = tmp_csv.read_text(encoding="utf-8-sig")

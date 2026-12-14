@@ -1,0 +1,27 @@
+# Version control & IDE metadata
+.git
+.gitignore
+.idea
+.vscode
+.DS_Store
+
+# Python virtual environments & caches
+.venv
+venv
+env
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Runtime persisted data, logs & local secrets (mount via volumes at runtime)
+data/*
+reports/*
+*.log
+configs/secrets.yaml

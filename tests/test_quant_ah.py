@@ -832,6 +832,122 @@ def test_hk1347_news_radar_classification_rules_and_api(tmp_path: Path) -> None:
     assert 'id="btnRefreshNewsOnly"' in r_html.text
 
 
+def test_limit_up_auto_persistence_review_button_and_adaptive_strategies(tmp_path: Path) -> None:
+    """Verify automatic local persistence, review analysis report & files, and 7 auto-updating scoring strategies."""
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "zt_evolve_state.db",
+        parquet_dir=tmp_path / "zt_evolve_parquet",
+        reports_dir=tmp_path / "zt_evolve_reports",
+        limit_up_dir=tmp_path / "zt_limit_up_store",
+    )
+    client = TestClient(create_app(orch))
+
+    # 1. Fetching /api/limit-up automatically persists daily limit-up stock & sector snapshot locally
+    r_zt = client.get("/api/limit-up")
+    assert r_zt.status_code == 200
+    dash = r_zt.json()
+    assert dash["persistence_status"]["auto_persisted"] is True
+    auto_snap_id = dash["persistence_status"]["snapshot_id"]
+    assert auto_snap_id.endswith("_auto")
+
+    # Repeated /api/limit-up/refresh upserts the deterministic daily auto snapshot without spamming duplicates
+    r_ref = client.post("/api/limit-up/refresh")
+    assert r_ref.status_code == 200
+    snaps = client.get("/api/limit-up/snapshots").json()
+    assert snaps["total_snapshots"] == 1
+    assert snaps["snapshots"][0]["snapshot_id"] == auto_snap_id
+
+    # Verify all 7 auto-updating scoring strategies are returned with complete definitions
+    strat_state = dash["adaptive_strategy"]
+    assert len(strat_state["strategies"]) == 7
+    expected_codes = {
+        "S_SEAL",
+        "S_TIMING",
+        "S_TURNOVER",
+        "S_SECTOR",
+        "S_MOMENTUM",
+        "S_CAP",
+        "S_REGIME_VETO",
+    }
+    assert {s["code"] for s in strat_state["strategies"]} == expected_codes
+
+    # 2. T+1 verification automatically updates/evolves strategy weights & thresholds based on empirical outcomes
+    r_verify = client.post(f"/api/limit-up/snapshots/verify?snapshot_id={auto_snap_id}")
+    assert r_verify.status_code == 200
+    v_out = r_verify.json()
+    assert v_out["verified"] is True
+    assert v_out["strategy_auto_updated"] is True
+
+    evolved_state = client.get("/api/limit-up/strategy").json()
+    assert evolved_state["verified_sample_count"] >= 5
+    assert evolved_state["version"] != "v1.0"
+    weight_sum = sum(evolved_state["effective_weights"].values())
+    assert abs(weight_sum - 1.0) < 0.01
+    pct_sum = sum(
+        s["current_weight_pct"]
+        for s in evolved_state["strategies"]
+        if s["current_weight_pct"] is not None
+    )
+    assert abs(pct_sum - 100.0) < 0.2
+
+    # 3. Clicking the Review Analysis button (POST /api/limit-up/review) outputs structured + Markdown review & persists files
+    r_rev = client.post("/api/limit-up/review")
+    assert r_rev.status_code == 200
+    rev = r_rev.json()
+    assert rev["total_sealed_count"] == 5
+    assert len(rev["streak_ladder"]) >= 2
+    assert len(rev["sector_reviews"]) >= 2
+    assert len(rev["tomorrow_playbook"]) >= 3
+    assert rev["t1_verification_summary"]["has_verified_data"] is True
+    assert len(rev["adaptive_strategy"]["strategies"]) == 7
+    assert "涨停复盘" in rev["markdown_report"] or "复盘" in rev["markdown_report"]
+
+    md_path = Path(rev["saved_files"]["review_markdown_path"])
+    if not md_path.is_absolute():
+        md_path = Path.cwd() / md_path
+    assert md_path.exists()
+    assert md_path.stat().st_size > 200
+
+    # GET /api/limit-up/review returns cached review report cleanly
+    r_rev_get = client.get("/api/limit-up/review")
+    assert r_rev_get.status_code == 200
+    assert r_rev_get.json()["trade_date"] == rev["trade_date"]
+
+    # 4. Toggle auto-update, manual calibrate, and reset to baseline v1.0 endpoints
+    r_tog = client.post("/api/limit-up/strategy/toggle?enabled=false")
+    assert r_tog.status_code == 200
+    assert r_tog.json()["auto_update_enabled"] is False
+
+    r_upd = client.post("/api/limit-up/strategy/update")
+    assert r_upd.status_code == 200
+    assert "strategy" in r_upd.json() and "dashboard" in r_upd.json()
+
+    r_rst = client.post("/api/limit-up/strategy/reset")
+    assert r_rst.status_code == 200
+    assert r_rst.json()["strategy"]["version"] == "v1.0"
+
+    # 5. Verify Frontend HTML contains Review Analysis button, Review panel, and 7 Adaptive Strategies UI
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert 'id="btnRunLimitUpReview"' in r_index.text
+    assert 'id="zt-subpanel-review"' in r_index.text
+    assert 'id="ztAdaptiveStrategiesGrid"' in r_index.text
+    assert 'id="btnCalibrateZtStrategy"' in r_index.text
+
+    # 6. Regression test: concurrent multi-worker startup (web_server + live_monitor) never collides on .tmp files
+    from concurrent.futures import ThreadPoolExecutor
+    from quant_ah.limit_up.adaptive_strategy import AdaptiveLimitUpStrategyManager
+
+    shared_dir = tmp_path / "concurrent_init_dir"
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        managers = list(pool.map(lambda _: AdaptiveLimitUpStrategyManager(storage_dir=shared_dir), range(8)))
+    assert len(managers) == 8
+    assert (shared_dir / "adaptive_strategy_state.json").exists()
+
+
+
+
 
 
 

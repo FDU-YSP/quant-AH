@@ -295,14 +295,62 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
         return rep.model_dump(mode="json")
 
     @app.get("/api/limit-up")
-    def get_limit_up() -> dict:
-        res = orch.run_limit_up_analysis(force_refresh=False)
+    def get_limit_up(auto_persist: bool = True) -> dict:
+        res = orch.run_limit_up_analysis(force_refresh=False, auto_persist=auto_persist)
         return res.model_dump(mode="json")
 
     @app.post("/api/limit-up/refresh")
-    def refresh_limit_up() -> dict:
-        res = orch.run_limit_up_analysis(force_refresh=True)
+    def refresh_limit_up(auto_persist: bool = True) -> dict:
+        res = orch.run_limit_up_analysis(force_refresh=True, auto_persist=auto_persist)
         return res.model_dump(mode="json")
+
+    @app.get("/api/limit-up/review")
+    def get_limit_up_review() -> dict:
+        cached = orch.limit_up_review_analyzer.load_latest_review_report()
+        if cached is not None:
+            return cached
+        rep = orch.run_limit_up_review(auto_calibrate=False, force_refresh=False)
+        return rep.model_dump(mode="json")
+
+    @app.post("/api/limit-up/review")
+    def trigger_limit_up_review(
+        snapshot_id: str | None = None,
+        auto_calibrate: bool = True,
+        force_refresh: bool = False,
+    ) -> dict:
+        rep = orch.run_limit_up_review(
+            snapshot_id=snapshot_id,
+            auto_calibrate=auto_calibrate,
+            force_refresh=force_refresh,
+        )
+        return rep.model_dump(mode="json")
+
+    @app.get("/api/limit-up/strategy")
+    def get_limit_up_strategy() -> dict:
+        return orch.limit_up_strategy_manager.get_state().model_dump(mode="json")
+
+    @app.post("/api/limit-up/strategy/update")
+    def update_limit_up_strategy() -> dict:
+        state = orch.calibrate_limit_up_strategy(force=True, trigger="手动点击策略自校准")
+        dash = orch.run_limit_up_analysis(force_refresh=False, auto_persist=True)
+        return {
+            "strategy": state.model_dump(mode="json"),
+            "dashboard": dash.model_dump(mode="json"),
+        }
+
+    @app.post("/api/limit-up/strategy/reset")
+    def reset_limit_up_strategy() -> dict:
+        state = orch.reset_limit_up_strategy()
+        dash = orch.run_limit_up_analysis(force_refresh=False, auto_persist=True)
+        return {
+            "strategy": state.model_dump(mode="json"),
+            "dashboard": dash.model_dump(mode="json"),
+        }
+
+    @app.post("/api/limit-up/strategy/toggle")
+    def toggle_limit_up_strategy_auto_update(enabled: bool = True) -> dict:
+        state = orch.set_limit_up_strategy_auto_update(enabled=enabled)
+        return state.model_dump(mode="json")
 
     @app.get("/api/limit-up/snapshots")
     def list_limit_up_snapshots() -> dict:
