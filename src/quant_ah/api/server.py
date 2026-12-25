@@ -2,14 +2,24 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 import sys
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from quant_ah.analytics.cross_market.ah_spread import AHCrossMarketEngine
 from quant_ah.core.config import WEB_DIR, load_settings
 from quant_ah.core.models import AssetType, MarketType, SignalAction
 from quant_ah.workflows.scheduler import QuantWorkflowOrchestrator
+
+
+class USShortUniverseItemPayload(BaseModel):
+    symbol: str = ""
+    name: str = ""
+    english_name: str = ""
+    sector: str = "自定义关注"
+    exchange: str = "NASDAQ"
+    tencent_kline_code: str = ""
 
 
 def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI:
@@ -274,6 +284,93 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
         us_res = orch.run_us_market_analysis(force_refresh=True, trigger_source="us_scan")
         return us_res.model_dump(mode="json")
 
+    @app.get("/api/us-short")
+    def get_us_short(custom_symbols: str | None = None) -> dict:
+        extras = [s for s in (custom_symbols or "").split(",") if s.strip()]
+        res = orch.run_us_short_screen(custom_symbols=extras, force_refresh=False)
+        return res.model_dump(mode="json")
+
+    @app.get("/api/us-short/universe")
+    def get_us_short_universe() -> dict:
+        stocks = orch.us_short_universe_store.list_stocks()
+        sectors = sorted({s.sector for s in stocks})
+        return {
+            "count": len(stocks),
+            "customized": orch.us_short_universe_store.is_customized(),
+            "sectors": sectors,
+            "stocks": [s.model_dump(mode="json") for s in stocks],
+        }
+
+    @app.post("/api/us-short/universe")
+    def add_us_short_universe_stock(payload: USShortUniverseItemPayload) -> dict:
+        try:
+            item = orch.us_short_universe_store.add_stock(
+                symbol=payload.symbol,
+                name=payload.name,
+                sector=payload.sector,
+                exchange=payload.exchange,
+                english_name=payload.english_name,
+                tencent_kline_code=payload.tencent_kline_code,
+            )
+            orch.us_short_screener.invalidate_cache()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        stocks = orch.us_short_universe_store.list_stocks()
+        return {
+            "item": item.model_dump(mode="json"),
+            "count": len(stocks),
+            "customized": True,
+        }
+
+    @app.put("/api/us-short/universe/{symbol}")
+    def update_us_short_universe_stock(symbol: str, payload: USShortUniverseItemPayload) -> dict:
+        try:
+            item = orch.us_short_universe_store.update_stock(
+                symbol=symbol,
+                name=payload.name or None,
+                sector=payload.sector or None,
+                exchange=payload.exchange or None,
+                english_name=payload.english_name or None,
+                tencent_kline_code=payload.tencent_kline_code or None,
+            )
+            orch.us_short_screener.invalidate_cache()
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {
+            "item": item.model_dump(mode="json"),
+            "customized": True,
+        }
+
+    @app.delete("/api/us-short/universe/{symbol}")
+    def delete_us_short_universe_stock(symbol: str) -> dict:
+        deleted = orch.us_short_universe_store.delete_stock(symbol)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"未找到股票 {symbol}")
+        orch.us_short_screener.invalidate_cache()
+        stocks = orch.us_short_universe_store.list_stocks()
+        return {
+            "deleted": True,
+            "symbol": symbol.upper(),
+            "count": len(stocks),
+            "customized": True,
+        }
+
+    @app.post("/api/us-short/universe/reset")
+    def reset_us_short_universe() -> dict:
+        stocks = orch.us_short_universe_store.reset_defaults()
+        orch.us_short_screener.invalidate_cache()
+        return {
+            "reset": True,
+            "count": len(stocks),
+            "customized": False,
+        }
+
+    @app.post("/api/us-short/scan")
+    def trigger_us_short_scan(custom_symbols: str | None = None) -> dict:
+        extras = [s for s in (custom_symbols or "").split(",") if s.strip()]
+        res = orch.run_us_short_screen(custom_symbols=extras, force_refresh=True)
+        return res.model_dump(mode="json")
+
     @app.get("/api/hk1347")
     def get_hk1347(override_price: float | None = None) -> dict:
         res = orch.run_hk1347_analysis(force_refresh=False, override_price=override_price)
@@ -457,6 +554,14 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
     @app.get("/hk1347")
     def hk1347_page():
         return FileResponse(WEB_DIR / "hk1347.html")
+
+    @app.get("/us-short")
+    def us_short_page():
+        return FileResponse(WEB_DIR / "us_short.html")
+
+    @app.get("/us-short/universe")
+    def us_short_universe_page():
+        return FileResponse(WEB_DIR / "us_short_universe.html")
 
     if WEB_DIR.exists():
         app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")

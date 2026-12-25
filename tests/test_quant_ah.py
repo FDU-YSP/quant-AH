@@ -946,6 +946,89 @@ def test_limit_up_auto_persistence_review_button_and_adaptive_strategies(tmp_pat
     assert (shared_dir / "adaptive_strategy_state.json").exists()
 
 
+def test_us_short_screener_engine_and_api(tmp_path: Path) -> None:
+    """Verify 90-stock US high-position short screener, 3-style scoring, custom tickers & /us-short page."""
+    from quant_ah.us_market.short_universe import SHORT_SCREEN_UNIVERSE
+
+    assert len(SHORT_SCREEN_UNIVERSE) == 90
+
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "us_short_state.db",
+        parquet_dir=tmp_path / "us_short_parquet",
+        reports_dir=tmp_path / "us_short_reports",
+    )
+    res = orch.run_us_short_screen(custom_symbols=["CVNA", "QQQ"], force_refresh=True)
+    assert res.overview.universe_count == 92
+    assert len(res.candidates) == 92
+    assert set(res.custom_symbols) == {"CVNA", "QQQ"}
+
+    # Verify stop-loss > current > target_1 > target_2 invariant and style score bounds
+    for c in res.candidates:
+        assert 5.0 <= c.score_balanced <= 99.0
+        assert 5.0 <= c.score_left <= 99.0
+        assert 5.0 <= c.score_right <= 99.0
+        assert c.stop_loss_price > c.current_price > c.target_1_price > c.target_2_price
+        assert c.reward_risk_ratio > 0
+
+    # Verify API endpoints and standalone HTML page
+    client = TestClient(create_app(orch))
+    r_api = client.get("/api/us-short")
+    assert r_api.status_code == 200
+    assert len(r_api.json()["candidates"]) == 90
+
+    r_scan = client.post("/api/us-short/scan?custom_symbols=CVNA,QQQ")
+    assert r_scan.status_code == 200
+    assert r_scan.json()["overview"]["universe_count"] == 92
+
+    r_page = client.get("/us-short")
+    assert r_page.status_code == 200
+    assert "美股高位短期做空筛选器" in r_page.text
+    assert 'data-style="left"' in r_page.text
+    assert 'data-style="right"' in r_page.text
+
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert "us_short.html" in r_index.text
+
+    # Verify Universe Management CRUD API & Page (/us-short/universe)
+    r_uni = client.get("/api/us-short/universe")
+    assert r_uni.status_code == 200
+    assert r_uni.json()["count"] == 90
+    assert r_uni.json()["customized"] is False
+
+    r_add = client.post(
+        "/api/us-short/universe",
+        json={"symbol": "CVNA", "name": "Carvana二手车", "sector": "消费零售与文娱", "exchange": "NYSE"},
+    )
+    assert r_add.status_code == 200
+    assert r_add.json()["count"] == 91
+    assert r_add.json()["item"]["tencent_kline_code"] == "CVNA.N"
+
+    r_upd = client.put(
+        "/api/us-short/universe/CVNA",
+        json={"name": "Carvana", "sector": "自定义关注"},
+    )
+    assert r_upd.status_code == 200
+    assert r_upd.json()["item"]["name"] == "Carvana"
+    assert r_upd.json()["item"]["sector"] == "自定义关注"
+
+    r_del = client.delete("/api/us-short/universe/CVNA")
+    assert r_del.status_code == 200
+    assert r_del.json()["count"] == 90
+
+    r_rst = client.post("/api/us-short/universe/reset")
+    assert r_rst.status_code == 200
+    assert r_rst.json()["count"] == 90
+    assert r_rst.json()["customized"] is False
+
+    r_uni_page = client.get("/us-short/universe")
+    assert r_uni_page.status_code == 200
+    assert "股票池清单管理" in r_uni_page.text
+
+
+
+
 
 
 

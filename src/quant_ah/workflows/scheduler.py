@@ -35,6 +35,9 @@ from quant_ah.us_market import (
     USMarketScanResult,
     USQuantEngine,
     USSecurityMaster,
+    USShortScreenResult,
+    USShortScreener,
+    USShortUniverseStore,
 )
 
 
@@ -75,6 +78,15 @@ class QuantWorkflowOrchestrator:
         self.us_provider = USMarketDataProvider(self.us_universe, prefer_live=prefer_live_data)
         self.us_engine = USQuantEngine(
             self.settings, self.us_universe, self.us_rules, self.us_provider
+        )
+        short_universe_path = (
+            (parquet_dir.parent / "us_short_universe.json") if parquet_dir is not None else None
+        )
+        self.us_short_universe_store = USShortUniverseStore(storage_path=short_universe_path)
+        self.us_short_screener = USShortScreener(
+            rules=self.us_rules,
+            prefer_live=prefer_live_data,
+            universe_store=self.us_short_universe_store,
         )
         self.hk1347_engine = HK1347QuantEngine(
             self.settings,
@@ -209,6 +221,19 @@ class QuantWorkflowOrchestrator:
                     latest_quotes=us_px_map,
                 )
         return us_res
+
+    def run_us_short_screen(
+        self,
+        custom_symbols: list[str] | None = None,
+        force_refresh: bool = False,
+        as_of: datetime | None = None,
+    ) -> USShortScreenResult:
+        """Runs dedicated US high-position short-selling screening across 90 high-beta stocks + custom tickers."""
+        return self.us_short_screener.scan(
+            custom_symbols=custom_symbols,
+            force_refresh=force_refresh,
+            as_of=as_of or datetime.now(),
+        )
 
     def run_hk1347_analysis(
         self,

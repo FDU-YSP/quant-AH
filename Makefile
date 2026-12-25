@@ -42,7 +42,7 @@ DOCKER_BUILD_ARGS := $(if $(PIP_INDEX_URL),--build-arg PIP_INDEX_URL=$(PIP_INDEX
                      $(if $(TORCH_INDEX_URL),--build-arg TORCH_INDEX_URL=$(TORCH_INDEX_URL),)
 
 .PHONY: help env-info install \
-	start up start-bg start-web start-hk1347 serve stop down restart status logs \
+	start up start-bg start-web start-hk1347 start-us-short serve stop down restart status logs \
 	scan morning-brief review hk1347 us-scan limit-up limit-up-verify backtest analytics \
 	test clean \
 	docker-build docker-build-cn docker-build-amd64 docker-save docker-load \
@@ -86,6 +86,9 @@ start-web: ## 本地仅启动轻量 Web 服务 (不启动 live-monitor 定时守
 
 start-hk1347: ## 本地仅启动华虹宏力 (01347.HK) 专属实时盯盘页
 	QUANT_PORT=$(PORT) ./quant.sh start --hk1347-only
+
+start-us-short: ## 本地仅启动美股高位短期做空筛选专页 (/us-short)
+	QUANT_PORT=$(PORT) ./quant.sh start --us-short-only
 
 serve: ## 前台调试启动 FastAPI Web 服务 (Ctrl+C 退出)
 	"$(PYTHON)" main.py serve --host $(HOST) --port $(PORT)
@@ -180,7 +183,7 @@ docker-up: ## 后台启动容器服务 (自动兼容 docker compose 与纯 docke
 			--restart unless-stopped \
 			$(IMAGE); \
 	fi
-	@echo "✅ 容器已启动: http://127.0.0.1:$(PORT)  (专属页: http://127.0.0.1:$(PORT)/hk1347)"
+	@echo "✅ 容器已启动: http://127.0.0.1:$(PORT)  (华虹: /hk1347 | 美股做空: /us-short)"
 
 docker-up-web: ## 后台启动轻量 Web 模式容器 (不运行容器内 live-monitor)
 	@mkdir -p data reports/daily

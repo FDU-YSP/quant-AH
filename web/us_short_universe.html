@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美股高位做空股票池管理 | Quant-AH</title>
+  <link rel="stylesheet" href="/styles.css?v=6.3" />
+  <style>
+    body {
+      padding: 16px 20px 48px;
+    }
+    .uni-shell {
+      max-width: 1320px;
+      margin: 0 auto;
+    }
+    .uni-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 18px;
+      background: rgba(10, 16, 30, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      border-radius: 14px;
+      position: sticky;
+      top: 10px;
+      z-index: 60;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+      margin-bottom: 14px;
+    }
+    .uni-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .uni-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0284c7, #e11d48);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.92rem;
+      color: #fff;
+      font-family: var(--mono);
+    }
+    .uni-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .uni-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn-lite {
+      cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 9px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-lite:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #fff;
+    }
+    .btn-accent {
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(16, 185, 129, 0.24));
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 7px 15px;
+      border-radius: 9px;
+      transition: all 0.14s ease;
+    }
+    .btn-accent:hover {
+      filter: brightness(1.12);
+    }
+    .btn-danger-lite {
+      cursor: pointer;
+      border: 1px solid rgba(244, 63, 94, 0.42);
+      background: rgba(244, 63, 94, 0.12);
+      color: #fda4af;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      transition: all 0.14s ease;
+    }
+    .btn-danger-lite:hover {
+      background: rgba(244, 63, 94, 0.26);
+      color: #fff;
+    }
+
+    /* Add Form Card */
+    .add-card {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .add-card-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 10px;
+    }
+    .add-grid {
+      display: grid;
+      grid-template-columns: 125px 155px 155px 180px 120px auto;
+      gap: 8px;
+      align-items: center;
+    }
+    @media (max-width: 980px) {
+      .add-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    .f-input, .f-select {
+      width: 100%;
+      box-sizing: border-box;
+      background: rgba(2, 6, 23, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f1f5f9;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.82rem;
+      outline: none;
+    }
+    .f-input:focus, .f-select:focus {
+      border-color: rgba(56, 189, 248, 0.7);
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .filter-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .stat-badge {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      font-family: var(--mono);
+    }
+
+    /* Table */
+    .table-card {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .table-scroll {
+      overflow-x: auto;
+    }
+    table.uni-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+    table.uni-table th {
+      text-align: left;
+      padding: 10px 12px;
+      background: rgba(2, 6, 23, 0.75);
+      color: #94a3b8;
+      font-weight: 700;
+      font-size: 0.75rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      white-space: nowrap;
+    }
+    table.uni-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+      vertical-align: middle;
+      color: #e2e8f0;
+    }
+    table.uni-table tbody tr:hover {
+      background: rgba(56, 189, 248, 0.05);
+    }
+    .sym-name {
+      font-weight: 800;
+      font-size: 0.92rem;
+      color: #f8fafc;
+    }
+    .sym-code {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .sector-pill {
+      display: inline-block;
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      color: #bae6fd;
+    }
+    .mono {
+      font-family: var(--mono);
+    }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-row {
+      cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(2, 6, 23, 0.55);
+      color: #cbd5e1;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 7px;
+    }
+    .btn-row:hover {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #fff;
+    }
+    .btn-row.del {
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+    }
+    .btn-row.del:hover {
+      background: rgba(244, 63, 94, 0.22);
+      color: #fff;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: all 0.2s ease;
+      z-index: 300;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Edit Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 16px;
+    }
+    .modal-overlay.open {
+      display: flex;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 460px;
+      background: #0f172a;
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .form-field {
+      margin-bottom: 10px;
+    }
+    .form-field label {
+      display: block;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="uni-shell">
+    <header class="uni-topbar">
+      <div class="uni-brand">
+        <div class="uni-logo">LIST</div>
+        <div>
+          <div class="uni-title">美股高位做空 · 股票池清单管理</div>
+          <div class="uni-sub" id="uniSub">加载中... · 修改后将立即同步至做空筛选器（持久化保存至本地 data/us_short_universe.json）</div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <a href="/us-short" class="btn-accent">← 返回做空筛选器</a>
+        <a href="/" class="btn-lite">主看板</a>
+        <button type="button" id="resetBtn" class="btn-danger-lite">↺ 恢复默认90只</button>
+      </div>
+    </header>
+
+    <!-- Add New Stock Form -->
+    <section class="add-card">
+      <div class="add-card-title">➕ 新增做空观察股票</div>
+      <form id="addForm" class="add-grid">
+        <input id="addSymbol" class="f-input mono" type="text" placeholder="代码* 如 CVNA" required />
+        <input id="addName" class="f-input" type="text" placeholder="中文名称 如 Carvana" />
+        <input id="addEnglish" class="f-input" type="text" placeholder="英文名 (可选)" />
+        <input id="addSector" class="f-input" type="text" list="sectorDatalist" placeholder="所属板块 如 消费零售与文娱" />
+        <select id="addExchange" class="f-select">
+          <option value="NASDAQ">NASDAQ</option>
+          <option value="NYSE">NYSE</option>
+          <option value="NYSE_ARCA">NYSE_ARCA</option>
+        </select>
+        <button type="submit" class="btn-accent">+ 添加到清单</button>
+      </form>
+      <datalist id="sectorDatalist"></datalist>
+    </section>
+
+    <!-- Search & Filter -->
+    <section class="filter-bar">
+      <div class="filter-left">
+        <input id="searchInput" class="f-input" type="text" placeholder="搜索名称 / 代码 / 英文名..." style="width: 220px;" />
+        <select id="sectorFilter" class="f-select" style="width: 190px;">
+          <option value="ALL">全部板块</option>
+        </select>
+      </div>
+      <div class="stat-badge" id="statBadge">--</div>
+    </section>
+
+    <!-- Universe Table -->
+    <section class="table-card">
+      <div class="table-scroll">
+        <table class="uni-table">
+          <thead>
+            <tr>
+              <th style="width: 48px;">#</th>
+              <th>股票名称 / 代码</th>
+              <th>英文名称</th>
+              <th>所属板块</th>
+              <th>交易所</th>
+              <th>腾讯K线代码</th>
+              <th style="width: 140px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="uniBody">
+            <tr><td colspan="7" style="text-align:center; padding:30px; color:#94a3b8;">正在加载股票池清单...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Edit Modal -->
+  <div id="editModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="editModalTitle">编辑股票</span>
+        <button type="button" id="editCloseBtn" class="btn-row">✕</button>
+      </div>
+      <form id="editForm">
+        <input type="hidden" id="editSymbol" />
+        <div class="form-field">
+          <label>股票名称</label>
+          <input id="editName" class="f-input" type="text" required />
+        </div>
+        <div class="form-field">
+          <label>英文名称</label>
+          <input id="editEnglish" class="f-input" type="text" />
+        </div>
+        <div class="form-field">
+          <label>所属板块</label>
+          <input id="editSector" class="f-input" type="text" list="sectorDatalist" required />
+        </div>
+        <div class="form-field">
+          <label>交易所</label>
+          <select id="editExchange" class="f-select">
+            <option value="NASDAQ">NASDAQ</option>
+            <option value="NYSE">NYSE</option>
+            <option value="NYSE_ARCA">NYSE_ARCA</option>
+            <option value="US">US</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>腾讯 K 线代码（如 NVDA.OQ / BABA.N）</label>
+          <input id="editKline" class="f-input mono" type="text" />
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="editCancelBtn" class="btn-lite">取消</button>
+          <button type="submit" class="btn-accent">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      stocks: [],
+      sectors: [],
+      customized: false
+    };
+
+    const el = {
+      uniSub: document.getElementById("uniSub"),
+      statBadge: document.getElementById("statBadge"),
+      uniBody: document.getElementById("uniBody"),
+      searchInput: document.getElementById("searchInput"),
+      sectorFilter: document.getElementById("sectorFilter"),
+      sectorDatalist: document.getElementById("sectorDatalist"),
+      addForm: document.getElementById("addForm"),
+      addSymbol: document.getElementById("addSymbol"),
+      addName: document.getElementById("addName"),
+      addEnglish: document.getElementById("addEnglish"),
+      addSector: document.getElementById("addSector"),
+      addExchange: document.getElementById("addExchange"),
+      resetBtn: document.getElementById("resetBtn"),
+      editModal: document.getElementById("editModal"),
+      editModalTitle: document.getElementById("editModalTitle"),
+      editForm: document.getElementById("editForm"),
+      editSymbol: document.getElementById("editSymbol"),
+      editName: document.getElementById("editName"),
+      editEnglish: document.getElementById("editEnglish"),
+      editSector: document.getElementById("editSector"),
+      editExchange: document.getElementById("editExchange"),
+      editKline: document.getElementById("editKline"),
+      editCloseBtn: document.getElementById("editCloseBtn"),
+      editCancelBtn: document.getElementById("editCancelBtn"),
+      toast: document.getElementById("toast")
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2600);
+    }
+
+    function populateSectors() {
+      const cur = el.sectorFilter.value;
+      el.sectorFilter.innerHTML = '<option value="ALL">全部板块</option>';
+      el.sectorDatalist.innerHTML = "";
+      state.sectors.forEach(s => {
+        const opt1 = document.createElement("option");
+        opt1.value = s;
+        opt1.textContent = s;
+        el.sectorFilter.appendChild(opt1);
+
+        const opt2 = document.createElement("option");
+        opt2.value = s;
+        el.sectorDatalist.appendChild(opt2);
+      });
+      if ([...el.sectorFilter.options].some(o => o.value === cur)) {
+        el.sectorFilter.value = cur;
+      }
+    }
+
+    function render() {
+      el.uniSub.textContent = `当前共 ${state.stocks.length} 只美股 · ${state.sectors.length} 个板块 · ${state.customized ? "已自定义（持久化生效）" : "内置默认清单"}`;
+      const q = el.searchInput.value.trim().toLowerCase();
+      const sec = el.sectorFilter.value;
+
+      const filtered = state.stocks.filter(s => {
+        if (sec !== "ALL" && s.sector !== sec) return false;
+        if (q && !(s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || (s.english_name || "").toLowerCase().includes(q))) {
+          return false;
+        }
+        return true;
+      });
+
+      el.statBadge.textContent = `显示 ${filtered.length} / ${state.stocks.length} 只`;
+
+      if (filtered.length === 0) {
+        el.uniBody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:#94a3b8;">没有匹配的股票</td></tr>';
+        return;
+      }
+
+      el.uniBody.innerHTML = filtered.map((s, idx) => `
+        <tr>
+          <td class="mono" style="color:#64748b;">${idx + 1}</td>
+          <td>
+            <div class="sym-name">${s.name}</div>
+            <div class="sym-code">${s.symbol}</div>
+          </td>
+          <td style="color:#94a3b8;">${s.english_name || "--"}</td>
+          <td><span class="sector-pill">${s.sector}</span></td>
+          <td class="mono" style="color:#cbd5e1;">${s.exchange}</td>
+          <td class="mono" style="color:#94a3b8;">${s.tencent_kline_code}</td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="btn-row" data-edit="${s.symbol}">编辑</button>
+              <button type="button" class="btn-row del" data-del="${s.symbol}">删除</button>
+            </div>
+          </td>
+        </tr>
+      `).join("");
+
+      el.uniBody.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.addEventListener("click", () => openEdit(btn.getAttribute("data-edit")));
+      });
+      el.uniBody.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => deleteStock(btn.getAttribute("data-del")));
+      });
+    }
+
+    async function loadUniverse() {
+      const resp = await fetch("/api/us-short/universe");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      state.stocks = data.stocks || [];
+      state.sectors = data.sectors || [];
+      state.customized = !!data.customized;
+      populateSectors();
+      render();
+    }
+
+    function openEdit(symbol) {
+      const item = state.stocks.find(s => s.symbol === symbol);
+      if (!item) return;
+      el.editModalTitle.textContent = `编辑 ${item.name} (${item.symbol})`;
+      el.editSymbol.value = item.symbol;
+      el.editName.value = item.name;
+      el.editEnglish.value = item.english_name || "";
+      el.editSector.value = item.sector;
+      el.editExchange.value = item.exchange || "NASDAQ";
+      el.editKline.value = item.tencent_kline_code || "";
+      el.editModal.classList.add("open");
+    }
+
+    function closeEdit() {
+      el.editModal.classList.remove("open");
+    }
+
+    async function deleteStock(symbol) {
+      const item = state.stocks.find(s => s.symbol === symbol);
+      const label = item ? `${item.name} (${item.symbol})` : symbol;
+      if (!confirm(`确定要从做空观察清单中删除 ${label} 吗？`)) return;
+      const resp = await fetch(`/api/us-short/universe/${encodeURIComponent(symbol)}`, { method: "DELETE" });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showToast(`删除失败：${err.detail || resp.status}`);
+        return;
+      }
+      await loadUniverse();
+      showToast(`已删除 ${label}`);
+    }
+
+    el.addForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        symbol: el.addSymbol.value.trim().toUpperCase(),
+        name: el.addName.value.trim(),
+        english_name: el.addEnglish.value.trim(),
+        sector: el.addSector.value.trim() || "自定义关注",
+        exchange: el.addExchange.value
+      };
+      if (!payload.symbol) return;
+      const resp = await fetch("/api/us-short/universe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showToast(`添加失败：${err.detail || resp.status}`);
+        return;
+      }
+      el.addForm.reset();
+      await loadUniverse();
+      showToast(`已添加 ${payload.name || payload.symbol} (${payload.symbol})`);
+    });
+
+    el.editForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sym = el.editSymbol.value;
+      const payload = {
+        name: el.editName.value.trim(),
+        english_name: el.editEnglish.value.trim(),
+        sector: el.editSector.value.trim(),
+        exchange: el.editExchange.value,
+        tencent_kline_code: el.editKline.value.trim()
+      };
+      const resp = await fetch(`/api/us-short/universe/${encodeURIComponent(sym)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showToast(`保存失败：${err.detail || resp.status}`);
+        return;
+      }
+      closeEdit();
+      await loadUniverse();
+      showToast(`已更新 ${payload.name} (${sym})`);
+    });
+
+    el.resetBtn.addEventListener("click", async () => {
+      if (!confirm("确定要放弃自定义修改并恢复默认 90 只美股清单吗？")) return;
+      const resp = await fetch("/api/us-short/universe/reset", { method: "POST" });
+      if (!resp.ok) {
+        showToast("重置失败");
+        return;
+      }
+      await loadUniverse();
+      showToast("已恢复默认 90 只高弹性美股清单");
+    });
+
+    el.editCloseBtn.addEventListener("click", closeEdit);
+    el.editCancelBtn.addEventListener("click", closeEdit);
+    el.editModal.addEventListener("click", (e) => {
+      if (e.target === el.editModal) closeEdit();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && el.editModal.classList.contains("open")) closeEdit();
+    });
+
+    el.searchInput.addEventListener("input", render);
+    el.sectorFilter.addEventListener("change", render);
+
+    loadUniverse().catch(err => {
+      el.uniBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#fb7185;">加载失败：${err.message}</td></tr>`;
+    });
+  </script>
+</body>
+</html>

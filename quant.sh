@@ -2,9 +2,9 @@
 # ==============================================================================
 # Quant-AH 一键启动 / 一键退出 / 状态检查 / 重启 管理脚本
 # 用法:
-#   ./quant.sh start [--web-only] [--hk1347-only] [--no-open] [--offline]
+#   ./quant.sh start [--web-only] [--hk1347-only] [--us-short-only] [--no-open] [--offline]
 #   ./quant.sh stop
-#   ./quant.sh restart [--web-only] [--hk1347-only] [--no-open] [--offline]
+#   ./quant.sh restart [--web-only] [--hk1347-only] [--us-short-only] [--no-open] [--offline]
 #   ./quant.sh status
 #   ./quant.sh logs
 # ==============================================================================
@@ -137,6 +137,7 @@ do_start() {
   local web_only=false
   local auto_open=true
   local hk1347_only=false
+  local us_short_only=false
   local extra_args=()
 
   while [[ $# -gt 0 ]]; do
@@ -148,6 +149,11 @@ do_start() {
       --hk1347-only)
         web_only=true
         hk1347_only=true
+        shift
+        ;;
+      --us-short-only)
+        web_only=true
+        us_short_only=true
         shift
         ;;
       --no-open)
@@ -220,6 +226,7 @@ do_start() {
   fi
   echo "  • 主多市场控制台   : http://${HOST}:${PORT}/"
   echo "  • 华虹宏力专属页   : http://${HOST}:${PORT}/hk1347  (含0延迟报价+买卖点位弹窗提醒)"
+  echo "  • 美股高位做空页   : http://${HOST}:${PORT}/us-short  (90只高弹性美股+三风格一键切换)"
   echo "  • 运行日志查看     : ./quant.sh logs  (目录: ${LOG_DIR})"
   echo "  • 一键退出命令     : ./quant.sh stop"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -227,9 +234,12 @@ do_start() {
   if [[ "${auto_open}" == "true" ]] && command -v open >/dev/null 2>&1; then
     if [[ "${hk1347_only}" == "true" ]]; then
       open "http://${HOST}:${PORT}/hk1347" >/dev/null 2>&1 || true
+    elif [[ "${us_short_only}" == "true" ]]; then
+      open "http://${HOST}:${PORT}/us-short" >/dev/null 2>&1 || true
     else
       open "http://${HOST}:${PORT}/" >/dev/null 2>&1 || true
       open "http://${HOST}:${PORT}/hk1347" >/dev/null 2>&1 || true
+      open "http://${HOST}:${PORT}/us-short" >/dev/null 2>&1 || true
     fi
   fi
 }
@@ -253,7 +263,8 @@ do_status() {
     if [[ -n "${health}" ]]; then
       echo "     ├─ 健康检查 /api/status : ${health}"
       echo "     ├─ 主控制台入口         : http://${HOST}:${PORT}/"
-      echo "     └─ 华虹宏力专属页       : http://${HOST}:${PORT}/hk1347"
+      echo "     ├─ 华虹宏力专属页       : http://${HOST}:${PORT}/hk1347"
+      echo "     └─ 美股高位做空页       : http://${HOST}:${PORT}/us-short"
     fi
   else
     echo "  ⚪ Web 实时控制台 (:8688) : 未运行"
@@ -302,7 +313,7 @@ case "${ACTION}" in
     do_logs
     ;;
   *)
-    echo "用法: ./quant.sh {start|stop|restart|status|logs} [--web-only] [--hk1347-only] [--no-open] [--offline]"
+    echo "用法: ./quant.sh {start|stop|restart|status|logs} [--web-only] [--hk1347-only] [--us-short-only] [--no-open] [--offline]"
     exit 1
     ;;
 esac

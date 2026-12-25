@@ -1,11 +1,11 @@
 {
-  "version": "v1.3",
+  "version": "v1.4",
   "auto_update_enabled": true,
-  "updated_at": "2026-12-14 16:59:25",
+  "updated_at": "2026-12-15 16:20:51",
   "last_trigger": "复盘分析一键校准",
-  "verified_sample_count": 117,
-  "verified_snapshot_count": 4,
-  "active_regime_mode": "❄️ 退潮防守模式 (70℃ · 强化封单锁筹与早盘零炸板)",
+  "verified_sample_count": 167,
+  "verified_snapshot_count": 6,
+  "active_regime_mode": "🌤️ 结构活跃模式 (57℃ · 侧重良性换手与板块身位)",
   "base_weights": {
     "seal_strength": 0.25,
     "seal_timing": 0.2,
@@ -15,48 +15,48 @@
     "cap_elasticity": 0.1
   },
   "effective_weights": {
-    "seal_strength": 0.3013,
-    "seal_timing": 0.2243,
-    "chip_turnover": 0.197,
-    "sector_synergy": 0.1322,
-    "streak_momentum": 0.0715,
-    "cap_elasticity": 0.0737
+    "seal_strength": 0.2682,
+    "seal_timing": 0.1981,
+    "chip_turnover": 0.207,
+    "sector_synergy": 0.1572,
+    "streak_momentum": 0.091,
+    "cap_elasticity": 0.0785
   },
   "empirical_ic_by_factor": {
-    "seal_strength": 0.319,
-    "seal_timing": 0.2428,
-    "chip_turnover": 0.1161,
-    "sector_synergy": 0.0374,
-    "streak_momentum": -0.0958,
-    "cap_elasticity": -0.2746
+    "seal_strength": 0.2706,
+    "seal_timing": 0.1638,
+    "chip_turnover": 0.0787,
+    "sector_synergy": 0.0831,
+    "streak_momentum": -0.1173,
+    "cap_elasticity": -0.219
   },
   "empirical_spread_by_factor": {
-    "seal_strength": 2.4,
-    "seal_timing": 1.17,
-    "chip_turnover": 1.44,
-    "sector_synergy": 0.72,
+    "seal_strength": 2.26,
+    "seal_timing": 0.87,
+    "chip_turnover": 1.06,
+    "sector_synergy": 1.16,
     "streak_momentum": 0.0,
-    "cap_elasticity": -2.58
+    "cap_elasticity": -2.14
   },
   "regime_tilt_by_factor": {
-    "seal_strength": 1.15,
-    "seal_timing": 1.12,
-    "chip_turnover": 1.02,
-    "sector_synergy": 0.95,
-    "streak_momentum": 0.82,
+    "seal_strength": 1.01,
+    "seal_timing": 0.99,
+    "chip_turnover": 1.06,
+    "sector_synergy": 1.07,
+    "streak_momentum": 1.02,
     "cap_elasticity": 0.96
   },
-  "high_prob_threshold": 78.2,
-  "good_premium_threshold": 67.0,
+  "high_prob_threshold": 77.0,
+  "good_premium_threshold": 66.0,
   "neutral_watch_threshold": 53.0,
-  "optimal_turnover_low_pct": 5.3,
+  "optimal_turnover_low_pct": 5.2,
   "optimal_turnover_high_pct": 14.7,
-  "broken_board_penalty_pts": 14.5,
-  "cm20_bonus_pts": 9.0,
+  "broken_board_penalty_pts": 13.0,
+  "cm20_bonus_pts": 9.4,
   "dragon_role_bonus_mult": 1.0,
-  "late_sneak_cap_score": 50.0,
+  "late_sneak_cap_score": 52.0,
   "rotten_board_cap_score": 48.0,
-  "update_summary": "策略版本 v1.3（累计学习 117 条T+1实盘样本 / 4 批归档 · ❄️ 退潮防守模式 (70℃ · 强化封单锁筹与早盘零炸板)）：重点上调「封单硬度」权重至 30.1% (+5.1%)，收敛「连板弹性」至 7.1% (-2.9%)；黄金换手带校准为 5.3%~14.7%，极高概率精选线 ≥78.2分。",
+  "update_summary": "策略版本 v1.4（累计学习 167 条T+1实盘样本 / 6 批归档 · 🌤️ 结构活跃模式 (57℃ · 侧重良性换手与板块身位)）：重点上调「封单硬度」权重至 26.8% (+1.8%)，收敛「市值容量」至 7.8% (-2.2%)；黄金换手带校准为 5.2%~14.7%，极高概率精选线 ≥77.0分。",
   "strategies": [
     {
       "code": "S_SEAL",
@@ -64,15 +64,15 @@
       "category": "因子权重自学习 + 退潮护盘增强",
       "auto_updatable": true,
       "base_weight_pct": 25.0,
-      "current_weight_pct": 30.1,
-      "weight_delta_pct": 5.1,
-      "empirical_ic": 0.319,
-      "empirical_spread_pct": 2.4,
-      "effectiveness_label": "🔥 强正Alpha贡献 (IC=+0.32)",
-      "active_params_text": "生效权重 30.1% (区间15%~35%) ｜ 强封流比 ≥2.0% · 强封成比 ≥45%",
+      "current_weight_pct": 26.8,
+      "weight_delta_pct": 1.8,
+      "empirical_ic": 0.2706,
+      "empirical_spread_pct": 2.26,
+      "effectiveness_label": "🔥 强正Alpha贡献 (IC=+0.27)",
+      "active_params_text": "生效权重 26.8% (区间15%~35%) ｜ 强封流比 ≥2.0% · 强封成比 ≥45%",
       "scoring_logic": "综合「封流比 (买一封单/流通市值) × 52%」与「封成比 (买一封单/成交额) × 48%」量化未成交排队抢筹资金厚度。",
       "auto_update_logic": "统计历史已核验涨停股中『封单得分 vs 次日高开/冲高/收盘复合收益』截面 RankIC，并在市场炸板率升高或退潮期自动上调锁筹权重。",
-      "last_update_note": "自动上调 +5.1%（基准 25.0% → 当前 30.1%）"
+      "last_update_note": "自动上调 +1.8%（基准 25.0% → 当前 26.8%）"
     },
     {
       "code": "S_TIMING",
@@ -80,15 +80,15 @@
       "category": "因子权重自学习 + 炸板惩罚自校准",
       "auto_updatable": true,
       "base_weight_pct": 20.0,
-      "current_weight_pct": 22.4,
-      "weight_delta_pct": 2.4,
-      "empirical_ic": 0.2428,
-      "empirical_spread_pct": 1.17,
-      "effectiveness_label": "🟢 稳健正向有效 (IC=+0.24)",
-      "active_params_text": "生效权重 22.4% ｜ 单次炸板惩罚 -14.5分 · 尾盘警戒 ≥14:15",
+      "current_weight_pct": 19.8,
+      "weight_delta_pct": -0.2,
+      "empirical_ic": 0.1638,
+      "empirical_spread_pct": 0.87,
+      "effectiveness_label": "🟢 稳健正向有效 (IC=+0.16)",
+      "active_params_text": "生效权重 19.8% ｜ 单次炸板惩罚 -13.0分 · 尾盘警戒 ≥14:15",
       "scoring_logic": "对 09:25~10:00 早盘黄金半小时一封到底赋予高分，对午后跟风板与反复炸板回封按开板次数阶梯扣分。",
       "auto_update_logic": "跟踪 T+1 实盘中『炸板回封股 (broken_count≥1)』的次日平均收盘盈亏：若烂板次日普遍核按钮则自动加大炸板扣分系数并提权早盘铁板。",
-      "last_update_note": "自动上调 +2.4%（基准 20.0% → 当前 22.4%）"
+      "last_update_note": "自动下调 -0.2%（基准 20.0% → 当前 19.8%）"
     },
     {
       "code": "S_TURNOVER",
@@ -96,15 +96,15 @@
       "category": "因子权重自学习 + 换手上下界动态拟合",
       "auto_updatable": true,
       "base_weight_pct": 20.0,
-      "current_weight_pct": 19.7,
-      "weight_delta_pct": -0.3,
-      "empirical_ic": 0.1161,
-      "empirical_spread_pct": 1.44,
-      "effectiveness_label": "🟢 稳健正向有效 (IC=+0.12)",
-      "active_params_text": "生效权重 19.7% ｜ 动态黄金换手带 5.3% ~ 14.7%",
+      "current_weight_pct": 20.7,
+      "weight_delta_pct": 0.7,
+      "empirical_ic": 0.0787,
+      "empirical_spread_pct": 1.06,
+      "effectiveness_label": "🟢 稳健正向有效 (IC=+0.08)",
+      "active_params_text": "生效权重 20.7% ｜ 动态黄金换手带 5.2% ~ 14.7%",
       "scoring_logic": "识别换手充分沉淀的实体板/T字板与低位巨额封单一字板，惩罚 >28% 死亡天量对倒板及 ≥3板缩量一字断层板。",
       "auto_update_logic": "提取历史 T+1 成功晋级/收涨样本的真实换手率 25%~75% 分位区间，通过贝叶斯收缩自动漂移『最优黄金换手带上下界』。",
-      "last_update_note": "自动下调 -0.3%（基准 20.0% → 当前 19.7%）"
+      "last_update_note": "自动上调 +0.7%（基准 20.0% → 当前 20.7%）"
     },
     {
       "code": "S_SECTOR",
@@ -112,15 +112,15 @@
       "category": "因子权重自学习 + 主线抱团斜率校准",
       "auto_updatable": true,
       "base_weight_pct": 15.0,
-      "current_weight_pct": 13.2,
-      "weight_delta_pct": -1.8,
-      "empirical_ic": 0.0374,
-      "empirical_spread_pct": 0.72,
-      "effectiveness_label": "⚖️ 震荡中性表现 (IC=+0.04)",
-      "active_params_text": "生效权重 13.2% ｜ 龙头身位溢价乘数 1.00x",
+      "current_weight_pct": 15.7,
+      "weight_delta_pct": 0.7,
+      "empirical_ic": 0.0831,
+      "empirical_spread_pct": 1.16,
+      "effectiveness_label": "🟢 稳健正向有效 (IC=+0.08)",
+      "active_params_text": "生效权重 15.7% ｜ 龙头身位溢价乘数 1.00x",
       "scoring_logic": "结合细分板块封板家数、板块封板成功率及个股身位（👑空间龙 / 🏛️容量中军 / ⚡首封先锋 / 🔗梯队助攻）赋分。",
       "auto_update_logic": "对比主线集群涨停股与独苗孤板的次日溢价差；当市场进入🔥主升抱团期时自动上调板块共振权重与龙头身位加分乘数。",
-      "last_update_note": "自动下调 -1.8%（基准 15.0% → 当前 13.2%）"
+      "last_update_note": "自动上调 +0.7%（基准 15.0% → 当前 15.7%）"
     },
     {
       "code": "S_MOMENTUM",
@@ -128,15 +128,15 @@
       "category": "因子权重自学习 + 10cm/20cm风格差校准",
       "auto_updatable": true,
       "base_weight_pct": 10.0,
-      "current_weight_pct": 7.1,
-      "weight_delta_pct": -2.9,
-      "empirical_ic": -0.0958,
+      "current_weight_pct": 9.1,
+      "weight_delta_pct": -0.9,
+      "empirical_ic": -0.1173,
       "empirical_spread_pct": 0.0,
-      "effectiveness_label": "⚖️ 震荡中性表现 (IC=-0.10)",
-      "active_params_text": "生效权重 7.1% ｜ 20cm涨停动态加分 +9.0分",
+      "effectiveness_label": "⚖️ 震荡中性表现 (IC=-0.12)",
+      "active_params_text": "生效权重 9.1% ｜ 20cm涨停动态加分 +9.4分",
       "scoring_logic": "对 1进2、2进3 龙头分水岭及 N天M板反包妖股赋予高辨识度得分，并叠加科创/创业板 20cm 涨停弹性溢价。",
       "auto_update_logic": "实时统计 T+1 核验中『20cm涨停股 vs 10cm主板涨停股』真实收益差，自动调节 20cm 弹性加分（+6.5~+14分）；退潮断板期自动降权高位接力。",
-      "last_update_note": "自动下调 -2.9%（基准 10.0% → 当前 7.1%）"
+      "last_update_note": "自动下调 -0.9%（基准 10.0% → 当前 9.1%）"
     },
     {
       "code": "S_CAP",
@@ -144,15 +144,15 @@
       "category": "因子权重自学习 + 大小盘风格适配",
       "auto_updatable": true,
       "base_weight_pct": 10.0,
-      "current_weight_pct": 7.4,
-      "weight_delta_pct": -2.6,
-      "empirical_ic": -0.2746,
-      "empirical_spread_pct": -2.58,
-      "effectiveness_label": "🛡️ 近期钝化降权 (IC=-0.27)",
-      "active_params_text": "生效权重 7.4% ｜ 游资黄金带 25~180亿 · 机构中军 >180亿",
+      "current_weight_pct": 7.8,
+      "weight_delta_pct": -2.2,
+      "empirical_ic": -0.219,
+      "empirical_spread_pct": -2.14,
+      "effectiveness_label": "🛡️ 近期钝化降权 (IC=-0.22)",
+      "active_params_text": "生效权重 7.8% ｜ 游资黄金带 25~180亿 · 机构中军 >180亿",
       "scoring_logic": "兼顾 25~180 亿游资量化高弹性接力盘与 >180 亿巨量成交机构趋势容量中军，折价流动性薄弱微盘股。",
       "auto_update_logic": "根据近期大市值中军涨停股与中小盘游资连板股的 T+1 实测延续性自动校准容量因子权重。",
-      "last_update_note": "自动下调 -2.6%（基准 10.0% → 当前 7.4%）"
+      "last_update_note": "自动下调 -2.2%（基准 10.0% → 当前 7.8%）"
     },
     {
       "code": "S_REGIME_VETO",
@@ -164,11 +164,11 @@
       "weight_delta_pct": null,
       "empirical_ic": null,
       "empirical_spread_pct": null,
-      "effectiveness_label": "🛡️ ❄️门控生效",
-      "active_params_text": "🔥极高概率线 ≥78.2分 ｜ 🔴看好高开线 ≥67.0分 ｜ 尾盘封顶 ≤50分 · 烂板封顶 ≤48分",
+      "effectiveness_label": "🛡️ 🌤️门控生效",
+      "active_params_text": "🔥极高概率线 ≥77.0分 ｜ 🔴看好高开线 ≥66.0分 ｜ 尾盘封顶 ≤52分 · 烂板封顶 ≤48分",
       "scoring_logic": "控制四档次日续涨评级切分阈值，并对 ST股、尾盘弱封偷袭板、天量反复炸板股、高位缩量断层板执行一票封顶否决。",
       "auto_update_logic": "监控『🔥极高概率续涨组』实盘 T+1 胜率与市场情绪温度：若高分组实测胜率低于 62% 或处于❄️退潮防守期，自动上调入选分数门槛并下压尾盘/烂板封顶线（宁缺毋滥）；主升期且高胜率时适度提升捕捉灵敏度。",
-      "last_update_note": "当前入选线 ≥78.2分 / ≥67.0分"
+      "last_update_note": "当前入选线 ≥77.0分 / ≥66.0分"
     }
   ],
   "evolution_history": [
@@ -255,6 +255,28 @@
         "high_prob_threshold": 78.2,
         "good_premium_threshold": 67.0,
         "optimal_turnover_low_pct": 5.3,
+        "optimal_turnover_high_pct": 14.7
+      }
+    },
+    {
+      "version": "v1.4",
+      "updated_at": "2026-12-15 16:20:51",
+      "trigger": "复盘分析一键校准",
+      "verified_samples": 167,
+      "regime_label": "🌤️ 结构活跃模式 (57℃ · 侧重良性换手与板块身位)",
+      "summary": "策略版本 v1.4（累计学习 167 条T+1实盘样本 / 6 批归档 · 🌤️ 结构活跃模式 (57℃ · 侧重良性换手与板块身位)）：重点上调「封单硬度」权重至 26.8% (+1.8%)，收敛「市值容量」至 7.8% (-2.2%)；黄金换手带校准为 5.2%~14.7%，极高概率精选线 ≥77.0分。",
+      "weights_pct": {
+        "seal_strength": 26.8,
+        "seal_timing": 19.8,
+        "chip_turnover": 20.7,
+        "sector_synergy": 15.7,
+        "streak_momentum": 9.1,
+        "cap_elasticity": 7.8
+      },
+      "thresholds": {
+        "high_prob_threshold": 77.0,
+        "good_premium_threshold": 66.0,
+        "optimal_turnover_low_pct": 5.2,
         "optimal_turnover_high_pct": 14.7
       }
     }
