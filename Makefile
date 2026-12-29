@@ -42,7 +42,7 @@ DOCKER_BUILD_ARGS := $(if $(PIP_INDEX_URL),--build-arg PIP_INDEX_URL=$(PIP_INDEX
                      $(if $(TORCH_INDEX_URL),--build-arg TORCH_INDEX_URL=$(TORCH_INDEX_URL),)
 
 .PHONY: help env-info install \
-	start up start-bg start-web start-hk1347 start-us-short serve stop down restart status logs \
+	start up start-bg start-web start-hk1347 start-us-short start-a-hype serve stop down restart status logs \
 	scan morning-brief review hk1347 us-scan limit-up limit-up-verify backtest analytics \
 	test clean \
 	docker-build docker-build-cn docker-build-amd64 docker-save docker-load \
@@ -89,6 +89,9 @@ start-hk1347: ## 本地仅启动华虹宏力 (01347.HK) 专属实时盯盘页
 
 start-us-short: ## 本地仅启动美股高位短期做空筛选专页 (/us-short)
 	QUANT_PORT=$(PORT) ./quant.sh start --us-short-only
+
+start-a-hype: ## 本地仅启动 A股游资炒作因子·放量涨停买点专页 (/a-hype)
+	QUANT_PORT=$(PORT) ./quant.sh start --a-hype-only
 
 serve: ## 前台调试启动 FastAPI Web 服务 (Ctrl+C 退出)
 	"$(PYTHON)" main.py serve --host $(HOST) --port $(PORT)

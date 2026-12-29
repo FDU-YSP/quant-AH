@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A股游资炒作因子 · 放量涨停狙击买点台 | Quant-AH</title>
+  <link rel="stylesheet" href="styles.css?v=6.8" />
+  <style>
+    body {
+      padding: 16px 20px 48px;
+    }
+    .hype-shell {
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+    .hype-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 18px;
+      background: rgba(10, 16, 30, 0.93);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(251, 113, 133, 0.34);
+      border-radius: 14px;
+      position: sticky;
+      top: 10px;
+      z-index: 60;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+      margin-bottom: 14px;
+    }
+    .hype-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .hype-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #e11d48, #f59e0b);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 0.92rem;
+      color: #fff;
+      font-family: var(--mono);
+      box-shadow: 0 0 18px rgba(225, 29, 72, 0.38);
+    }
+    .hype-title {
+      font-size: 1.06rem;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.01em;
+    }
+    .hype-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .idx-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .idx-pill {
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      color: #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .env-pill {
+      padding: 5px 11px;
+      border-radius: 9px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      border: 1px solid rgba(251, 113, 133, 0.38);
+      background: rgba(244, 63, 94, 0.14);
+      color: #fda4af;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .btn-lite {
+      cursor: pointer;
+      padding: 6px 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      font-size: 0.79rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .btn-lite:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #38bdf8;
+    }
+    .btn-primary-hype {
+      cursor: pointer;
+      padding: 7px 14px;
+      border-radius: 9px;
+      border: 1px solid rgba(251, 113, 133, 0.6);
+      background: linear-gradient(135deg, #e11d48, #f97316);
+      color: #fff;
+      font-size: 0.81rem;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(225, 29, 72, 0.30);
+      transition: opacity 0.15s ease;
+    }
+    .btn-primary-hype:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    /* Chinese A-Share Color Convention: Red = Up, Green = Down */
+    .cn-up { color: #fb7185; }
+    .cn-down { color: #34d399; }
+    .cn-flat { color: #94a3b8; }
+    .mono { font-family: var(--mono); }
+
+    /* Control Banner */
+    .control-banner {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 1080px) {
+      .control-banner {
+        grid-template-columns: 1fr;
+      }
+    }
+    .style-card, .kpi-mini-grid {
+      background: rgba(15, 23, 42, 0.80);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 13px;
+      padding: 12px 15px;
+    }
+    .style-switch {
+      display: inline-flex;
+      flex-wrap: wrap;
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .style-btn {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      transition: all 0.15s ease;
+    }
+    .style-btn.active {
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.88), rgba(245, 158, 11, 0.88));
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(225, 29, 72, 0.30);
+    }
+    .style-desc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .style-desc {
+      font-size: 0.77rem;
+      color: #94a3b8;
+    }
+    .info-btn {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      font-size: 0.75rem;
+      font-weight: 700;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .info-btn:hover {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(56, 189, 248, 0.75);
+      color: #e0f2fe;
+    }
+
+    .kpi-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      align-items: center;
+    }
+    @media (max-width: 680px) {
+      .kpi-mini-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    .kpi-mini-label {
+      font-size: 0.73rem;
+      color: #94a3b8;
+    }
+    .kpi-mini-val {
+      font-size: 1.24rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      color: #f8fafc;
+      margin-top: 2px;
+    }
+    .kpi-mini-sub {
+      font-size: 0.71rem;
+      color: #64748b;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Hot Theme Resonance Bar */
+    .theme-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 9px 14px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(251, 191, 36, 0.22);
+      border-radius: 12px;
+      margin-bottom: 10px;
+    }
+    .theme-chips {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .theme-chip {
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      background: rgba(245, 158, 11, 0.10);
+      color: #fde68a;
+      font-size: 0.75rem;
+      font-weight: 600;
+      transition: all 0.14s ease;
+    }
+    .theme-chip:hover {
+      border-color: rgba(251, 191, 36, 0.65);
+    }
+    .theme-chip.active {
+      background: rgba(244, 63, 94, 0.28);
+      border-color: rgba(251, 113, 133, 0.8);
+      color: #fff;
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .f-input, .f-select {
+      background: rgba(2, 6, 23, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f1f5f9;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.79rem;
+      outline: none;
+    }
+    .f-input:focus, .f-select:focus {
+      border-color: rgba(251, 113, 133, 0.65);
+    }
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .tag-chip {
+      cursor: pointer;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(2, 6, 23, 0.48);
+      color: #cbd5e1;
+      font-size: 0.75rem;
+      font-weight: 600;
+      transition: all 0.14s ease;
+    }
+    .tag-chip.active {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(52, 211, 153, 0.75);
+      color: #a7f3d0;
+    }
+    .watch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      color: #bae6fd;
+      font-size: 0.72rem;
+      font-family: var(--mono);
+    }
+    .watch-del {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: #fda4af;
+      font-weight: 800;
+      padding: 0 2px;
+    }
+
+    /* Main Table */
+    .table-card {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .table-scroll {
+      overflow-x: auto;
+    }
+    table.hype-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.81rem;
+    }
+    table.hype-table th {
+      text-align: left;
+      padding: 10px 11px;
+      background: rgba(2, 6, 23, 0.78);
+      color: #94a3b8;
+      font-weight: 700;
+      font-size: 0.74rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      white-space: nowrap;
+    }
+    table.hype-table td {
+      padding: 10px 11px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+      vertical-align: middle;
+      color: #e2e8f0;
+    }
+    tr.cand-row {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    tr.cand-row:hover {
+      background: rgba(251, 113, 133, 0.06);
+    }
+    tr.cand-row.expanded {
+      background: rgba(251, 113, 133, 0.09);
+    }
+    .sym-name {
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: #f8fafc;
+      line-height: 1.25;
+    }
+    .sym-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 3px;
+    }
+    .sym-code {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 0.73rem;
+      color: #94a3b8;
+    }
+    .board-pill {
+      font-size: 0.67rem;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      color: #7dd3fc;
+    }
+    .board-pill.b20 {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(251, 191, 36, 0.42);
+      color: #fde68a;
+    }
+    .sector-pill {
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+    }
+
+    .buy-price-box {
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: rgba(16, 185, 129, 0.10);
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      display: inline-block;
+      min-width: 158px;
+    }
+    .buy-price-box.wait-dip {
+      background: rgba(245, 158, 11, 0.09);
+      border-color: rgba(251, 191, 36, 0.30);
+    }
+    .buy-price-box.overext {
+      background: rgba(148, 163, 184, 0.08);
+      border-color: rgba(148, 163, 184, 0.24);
+    }
+    .buy-main-px {
+      font-family: var(--mono);
+      font-size: 0.96rem;
+      font-weight: 900;
+      color: #fde047;
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+    .st-zone {
+      background: rgba(16, 185, 129, 0.20);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+    }
+    .st-wait {
+      background: rgba(245, 158, 11, 0.17);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+    .st-brk {
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.50);
+      color: #bae6fd;
+    }
+    .st-over {
+      background: rgba(244, 63, 94, 0.16);
+      border: 1px solid rgba(251, 113, 133, 0.40);
+      color: #fda4af;
+    }
+
+    .sig-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      margin: 2px 3px 2px 0;
+      border-radius: 6px;
+      font-size: 0.69rem;
+      font-weight: 600;
+      background: rgba(244, 63, 94, 0.15);
+      border: 1px solid rgba(251, 113, 133, 0.32);
+      color: #fda4af;
+      white-space: nowrap;
+    }
+    .score-pill {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 60px;
+      padding: 5px 8px;
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+    .score-high {
+      background: rgba(225, 29, 72, 0.24);
+      border: 1px solid rgba(251, 113, 133, 0.68);
+      color: #fecdd3;
+    }
+    .score-mid {
+      background: rgba(245, 158, 11, 0.20);
+      border: 1px solid rgba(251, 191, 36, 0.50);
+      color: #fde68a;
+    }
+    .score-low {
+      background: rgba(71, 85, 105, 0.28);
+      border: 1px solid rgba(148, 163, 184, 0.30);
+      color: #cbd5e1;
+    }
+    .score-tier {
+      font-size: 0.65rem;
+      font-family: sans-serif;
+      font-weight: 700;
+      margin-top: 1px;
+    }
+
+    /* Expandable Tactical Plan Row */
+    tr.detail-row td {
+      background: rgba(2, 6, 23, 0.78);
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(251, 113, 133, 0.28);
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.25fr 1.1fr;
+      gap: 14px;
+    }
+    @media (max-width: 980px) {
+      .detail-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .detail-box {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 11px;
+      padding: 11px 13px;
+    }
+    .detail-box h4 {
+      margin: 0 0 8px;
+      font-size: 0.8rem;
+      color: #f8fafc;
+      letter-spacing: 0.02em;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 40px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.76rem;
+    }
+    .bar-track {
+      height: 6px;
+      background: rgba(148, 163, 184, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #fb7185);
+    }
+    .ladder-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .ladder-item {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.62);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 0.75rem;
+    }
+    .ladder-item .lbl {
+      color: #94a3b8;
+      font-size: 0.7rem;
+    }
+    .ladder-item .val {
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 0.9rem;
+      margin-top: 2px;
+    }
+    .detail-list {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 0.77rem;
+      color: #e2e8f0;
+      line-height: 1.56;
+    }
+
+    /* Info Modal */
+    .info-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.76);
+      backdrop-filter: blur(6px);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .info-modal-backdrop.open {
+      display: flex;
+    }
+    .info-modal {
+      width: 100%;
+      max-width: 960px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.98);
+      border: 1px solid rgba(251, 113, 133, 0.38);
+      border-radius: 16px;
+      padding: 20px 22px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.68);
+      color: #e2e8f0;
+    }
+    .strat-help-chip {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 1px 6px;
+      margin-left: 4px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      font-size: 0.67rem;
+      font-weight: 700;
+      vertical-align: middle;
+      transition: all 0.14s ease;
+    }
+    .strat-help-chip:hover {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .strat-inline-note {
+      font-size: 0.7rem;
+      color: #94a3b8;
+      line-height: 1.38;
+      margin: 3px 0 2px;
+      max-width: 245px;
+    }
+    .filter-note-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 7px 13px;
+      margin-top: -6px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.58);
+      border: 1px dashed rgba(148, 163, 184, 0.25);
+      font-size: 0.75rem;
+      color: #cbd5e1;
+    }
+    .modal-sec-title {
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #fde68a;
+      margin: 14px 0 8px;
+      padding-left: 8px;
+      border-left: 3px solid #fb7185;
+    }
+    .strat-playbook-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .strat-playbook-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .strat-card {
+      background: rgba(2, 6, 23, 0.68);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 11px;
+      padding: 11px 13px;
+      transition: all 0.22s ease;
+    }
+    .strat-card.focus-glow {
+      border-color: #facc15;
+      background: rgba(250, 204, 21, 0.10);
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.28);
+    }
+    .strat-card h4 {
+      margin: 0 0 6px;
+      font-size: 0.84rem;
+      color: #f8fafc;
+    }
+    .strat-kv {
+      font-size: 0.75rem;
+      line-height: 1.54;
+      color: #cbd5e1;
+      margin-bottom: 3px;
+    }
+    .strat-kv strong {
+      color: #93c5fd;
+    }
+    .info-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      margin-bottom: 14px;
+    }
+    .info-modal-title {
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .info-close-btn {
+      cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(2, 6, 23, 0.65);
+      color: #cbd5e1;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .info-cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 680px) {
+      .info-cards {
+        grid-template-columns: 1fr;
+      }
+    }
+    .info-card {
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      border-radius: 12px;
+      padding: 13px 14px;
+    }
+    .info-card h3 {
+      margin: 0 0 6px;
+      font-size: 0.9rem;
+      color: #f8fafc;
+    }
+    .info-card ul {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 0.78rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+    .footnote {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="hype-shell">
+    <!-- Top Bar -->
+    <header class="hype-topbar">
+      <div class="hype-brand">
+        <div class="hype-logo">A股↑</div>
+        <div>
+          <div class="hype-title">A股游资炒作因子 · 放量涨停狙击买点台</div>
+          <div class="hype-sub" id="sessionSub">正在扫描全市场近期涨停池与实时成交量...</div>
+        </div>
+      </div>
+
+      <div class="idx-strip" id="idxStrip">
+        <span class="idx-pill">上证 --</span>
+        <span class="idx-pill">创业板 --</span>
+        <span class="idx-pill">科创50 --</span>
+        <span class="env-pill" id="envPill">正在评估游资情绪...</span>
+      </div>
+
+      <div class="top-actions">
+        <a href="/hk1347" class="btn-lite">🇭🇰 华虹 01347</a>
+        <a href="/us-short" class="btn-lite">📉 美股做空</a>
+        <a href="/storage" class="btn-lite">🧹 数据清理</a>
+        <a href="/" class="btn-lite">← 返回主看板</a>
+        <button type="button" id="refreshBtn" class="btn-primary-hype">↻ 实时重扫买点</button>
+      </div>
+    </header>
+
+    <!-- Strategy Mode Switcher + KPI Strip -->
+    <section class="control-banner">
+      <div class="style-card">
+        <div class="style-switch" role="tablist" aria-label="游资战法切换">
+          <button type="button" class="style-btn active" data-mode="balanced">⚖️ 综合游资优选</button>
+          <button type="button" class="style-btn" data-mode="pullback">🎯 涨停回调低吸 (首阴/均线)</button>
+          <button type="button" class="style-btn" data-mode="breakout">⚡ 放量反包突破 (N字二波)</button>
+        </div>
+        <div class="style-desc-row">
+          <div class="style-desc" id="modeDesc">
+            ⚖️ <strong>综合优选策略备注</strong>：炒作因子 30% + 放量承接 28% + 涨停基因 22% + 买点性价比 20% —— 适合常规震荡轮动盘面，优先呈现「主线风口 + 成交活跃 + 现价贴近支撑带」标的。
+          </div>
+          <button type="button" id="infoModalBtn" class="info-btn">
+            ⓘ 全部策略备注说明 (3大模式 + 5大战法 + 5项筛选)
+          </button>
+        </div>
+      </div>
+
+      <div class="kpi-mini-grid">
+        <div>
+          <div class="kpi-mini-label">放量涨停入围池</div>
+          <div class="kpi-mini-val" id="kpiQualified">--</div>
+          <div class="kpi-mini-sub" id="kpiScannedSub">扫描 -- 只活跃标的</div>
+        </div>
+        <div>
+          <div class="kpi-mini-label">🟢 已入买点区间</div>
+          <div class="kpi-mini-val" id="kpiInBuyZone" style="color:#6ee7b7">--</div>
+          <div class="kpi-mini-sub">现价贴近建议低吸带</div>
+        </div>
+        <div>
+          <div class="kpi-mini-label">最强抱团主线</div>
+          <div class="kpi-mini-val" id="kpiTopTheme" style="font-size:1.02rem;color:#fde68a">--</div>
+          <div class="kpi-mini-sub" id="kpiTopThemeSub">主线集群共振</div>
+        </div>
+        <div>
+          <div class="kpi-mini-label">短线游资温度</div>
+          <div class="kpi-mini-val" id="kpiTemp">--</div>
+          <div class="kpi-mini-sub">红涨绿跌 · T+1 纪律</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hot Theme Cluster Quick Filter -->
+    <section class="theme-bar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:0.77rem;font-weight:800;color:#fbbf24">🔥 近期涨停抱团主线：</span>
+        <div class="theme-chips" id="hotThemeChips">
+          <button type="button" class="theme-chip active" data-theme="ALL">全部主线</button>
+        </div>
+      </div>
+      <div id="customWatchListWrap" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"></div>
+    </section>
+
+    <!-- Filter & Custom Symbol Toolbar -->
+    <section class="filter-bar">
+      <div class="filter-group">
+        <input type="text" id="searchInput" class="f-input" placeholder="🔍 搜索股票名称 / 代码 / 题材..." style="width:205px" />
+        <select id="ztDaysSelect" class="f-select" title="近期涨停时间窗口">
+          <option value="12" selected>涨停窗口：近12个交易日有涨停</option>
+          <option value="5">涨停窗口：近5个交易日刚涨停</option>
+          <option value="20">涨停窗口：近20个交易日有涨停</option>
+          <option value="0">放宽：含未涨停热门题材池</option>
+        </select>
+        <select id="minAmtSelect" class="f-select" title="近期成交额活跃门槛">
+          <option value="3.0" selected>成交额门槛：≥ 3 亿元 (推荐)</option>
+          <option value="5.0">成交额门槛：≥ 5 亿元 (活跃主力)</option>
+          <option value="10.0">成交额门槛：≥ 10 亿元 (大容量票)</option>
+          <option value="1.5">成交额门槛：≥ 1.5 亿元 (中小盘弹性)</option>
+        </select>
+      </div>
+
+      <div class="chip-row" id="quickFilterChips">
+        <button type="button" class="tag-chip active" data-qf="ALL" title="展示全部入围标的，按当前所选顶层策略评分排序">全部入围</button>
+        <button type="button" class="tag-chip" data-qf="IN_ZONE" title="现价已落入首选买点区间或深水支撑区，多头结构未破位，可分批低吸">🟢 已到考虑买入价</button>
+        <button type="button" class="tag-chip" data-qf="WAIT_DIP" title="形态强势但现价略高于支撑位，建议按首选参考买点预埋低吸单，不追高">🟡 挂单等回踩买点</button>
+        <button type="button" class="tag-chip" data-qf="SHRINK_LOCK" title="涨停后回调1~7日，量能萎缩至峰量28%~82%且守住起爆底，主力锁筹良好">💎 爆量板后缩量洗盘</button>
+        <button type="button" class="tag-chip" data-qf="20CM" title="创业板(300/301)与科创板(688)±20%涨跌幅高弹性品种">🚀 20cm创业/科创</button>
+        <button type="button" class="tag-chip" data-qf="STREAK" title="近10日出现≥2连板或≥2次涨停的高辨识度人气龙头">🔥 连板/多板妖股基因</button>
+      </div>
+
+      <div class="filter-group">
+        <input type="text" id="addWatchInput" class="f-input mono" placeholder="+ 加自选A股代码 (如 300308)" style="width:185px" />
+        <button type="button" id="addWatchBtn" class="btn-lite">+ 加入观察</button>
+      </div>
+    </section>
+
+    <!-- Live Strategy & Filter Remark Banner -->
+    <div class="filter-note-banner" id="activeFilterNoteBar">
+      <div id="activeFilterNoteText">
+        📌 <strong>当前筛选备注（全部入围）</strong>：展示成交额达标且具备近期涨停基因的全部活跃标的；列表中每只股票均配有独立策略备注，点击策略旁 <strong>[? 备注]</strong> 可定位查看详细战法公式。
+      </div>
+      <button type="button" id="openPlaybookLink" class="strat-help-chip" style="padding:3px 9px;font-size:0.72rem">
+        📖 查看全部 13 项策略备注字典
+      </button>
+    </div>
+
+    <!-- Main Screener Table -->
+    <section class="table-card">
+      <div class="table-scroll">
+        <table class="hype-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>股票名称 / 代码 · 炒作题材</th>
+              <th>现价 / 今日涨跌</th>
+              <th>近期成交量观察</th>
+              <th>近期涨停 &amp; 游资基因</th>
+              <th>定制交易策略 &amp; 当前时机</th>
+              <th>💡 建议考虑买入价 (元)</th>
+              <th>次日止损 / 止盈目标</th>
+              <th>策略评分</th>
+            </tr>
+          </thead>
+          <tbody id="candTbody">
+            <tr>
+              <td colspan="9" style="text-align:center;padding:38px;color:#94a3b8">
+                正在扫描全市场近期涨停股、量比放大倍数与均线支撑买点...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footnote">
+      <span id="dataModeNote">数据源：东方财富近期涨停池 + 腾讯财经 A股 LV1 实时盘口 &amp; 前复权日K</span>
+      <span>⚠️ 风险提示：A股实行 T+1 交割（当日买入次日方可卖出），所有定制买入价与止损位仅供量化研究参考，严禁盲目追高满仓打板。</span>
+    </footer>
+  </div>
+
+  <!-- Full Strategy Playbook & Buy-Price Explanation Modal -->
+  <div id="infoModalBackdrop" class="info-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="info-modal">
+      <div class="info-modal-head">
+        <div class="info-modal-title">📖 A股游资选股与定制买点 · 全部策略备注说明手册</div>
+        <button type="button" id="closeInfoModalBtn" class="info-close-btn">✕ 关闭</button>
+      </div>
+
+      <div style="font-size:0.77rem;color:#cbd5e1;background:rgba(244,63,94,0.10);border:1px solid rgba(251,113,133,0.28);padding:9px 12px;border-radius:10px;line-height:1.55">
+        💡 <strong>总纲逻辑</strong>：本页面通过「<strong>近期真实涨停池扫描 + 热门题材集群共振 + 成交额倍量/缩量锁筹检验</strong>」锁定主力真金白银介入的活跃票，并根据每只股票距离涨停日的<strong>天数、回撤深度、均线位置与量比变化</strong>，自动匹配以下对应的实战策略与定制买入价。
+      </div>
+
+      <div class="modal-sec-title" style="margin-top:12px">一、顶部三大选股排序模式（决定列表优先级）</div>
+      <div class="strat-playbook-grid" id="modalModeGrid"></div>
+
+      <div class="modal-sec-title">二、单票自动匹配的五大实战买入策略（决定每只票「什么价格买」）</div>
+      <div class="strat-playbook-grid" id="modalStrategyGrid"></div>
+
+      <div class="modal-sec-title">三、快捷量价特征筛选标签 &amp; 四维评分口径备注</div>
+      <div class="strat-playbook-grid" id="modalFilterGrid"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      let rawResult = null;
+      let activeMode = "balanced";
+      let activeTheme = "ALL";
+      let activeQuickFilter = "ALL";
+      let expandedSymbol = null;
+
+      const MODE_DESCRIPTIONS = {
+        balanced:
+          "⚖️ <strong>综合优选策略备注</strong>：炒作因子 30% + 放量承接 28% + 涨停基因 22% + 买点性价比 20% —— 适合常规震荡轮动盘面，优先呈现「主线风口 + 成交活跃 + 现价贴近支撑带」标的。",
+        pullback:
+          "🎯 <strong>涨停回调低吸策略备注</strong>：买点性价比 30% + 放量锁筹 26% + 炒作因子 24% + 涨停基因 20%（回调形态额外 +12 分）—— 专筛涨停后缩量回踩 5日/10日线或涨停中枢的水下高盈亏比买点。",
+        breakout:
+          "⚡ <strong>放量反包突破策略备注</strong>：炒作因子 34% + 放量进攻 32% + 涨停基因 22% + 买点性价比 12%（反包接力额外 +12 分）—— 适合高情绪温度，聚焦最强主线洗盘结束后放量冲击 N 字二波标的。",
+      };
+
+      const FALLBACK_MODES = [
+        {
+          mode: "balanced",
+          title_cn: "⚖️ 综合游资优选策略",
+          weights_cn: "炒作因子 30% + 放量承接 28% + 涨停基因 22% + 买点性价比 20%",
+          scene_cn: "适合震荡轮动或常规盘面，兼顾主线辨识度、成交流动性与当日低吸安全性。",
+          note_cn: "优先把「处于主线风口、成交额充沛且现价贴近合理支撑位」的标的排在前列，避免单纯按涨幅追高。",
+        },
+        {
+          mode: "pullback",
+          title_cn: "🎯 涨停回调低吸策略（首阴 / 均线龙回头）",
+          weights_cn: "买点性价比 30% + 放量锁筹 26% + 炒作因子 24% + 涨停基因 20%（回调形态 +12 分）",
+          scene_cn: "适合情绪分歧日、指数回踩日或稳健型左侧挂单交易者。",
+          note_cn: "专门筛选刚经历放量涨停、随后缩量回踩 5日/10日均线或涨停阳线中枢的标的，追求高盈亏比水下低吸。",
+        },
+        {
+          mode: "breakout",
+          title_cn: "⚡ 放量反包突破策略（N字二波 / 弱转强）",
+          weights_cn: "炒作因子 34% + 放量进攻 32% + 涨停基因 22% + 买点性价比 12%（反包接力 +12 分）",
+          scene_cn: "适合短线游资温度较高（≥60）、主线抱团爆发的右侧进攻行情。",
+          note_cn: "聚焦最强抱团题材核心股，捕捉缩量洗盘结束后重新放量站上 5 日线或冲击前高颈线的二波起爆点。",
+        },
+      ];
+
+      const FALLBACK_STRATEGIES = [
+        {
+          code: "FIRST_YIN_DIP",
+          name_cn: "🎯 涨停首阴分歧 · 5日线/涨停中枢低吸",
+          short_note_cn: "刚涨停1~3日温和回踩不破板底，锚定5日线与涨停实体中位博弈反包",
+          trigger_cn: "距最近涨停 1~3 个交易日，距高点回撤 1%~11.5%，且现价守住涨停阳线最低价。",
+          logic_cn: "强势股首波涨停后首次分歧洗盘，获利盘换手但主力底仓仍在（缩量至峰量 35%~78% 最佳），极易触发次日反包。",
+          formula_cn: "首选买入价 = min(现价, 0.55×EMA5 + 0.45×max(涨停实体中位价, EMA10))；防守位看涨停起爆底与 EMA10。",
+          taboo_cn: "严禁早盘急拉红盘追高；A股 T+1 次日若放量跌破涨停阳线最低价无条件止损。",
+        },
+        {
+          code: "MA_PULLBACK_DIP",
+          name_cn: "🛡️ 龙回头缩量洗盘 · 10日线/起爆底潜伏",
+          short_note_cn: "涨停立桩后多日缩量回踩10/20日线或起爆底，低位潜伏等资金回流",
+          trigger_cn: "近期有涨停基因，经历多日震荡洗盘回落至 EMA10 / EMA20 或涨停起爆底上方企稳。",
+          logic_cn: "第一波炒作充分换手降波后，围绕 10日线与起爆成本区构筑支撑平台，板块回流时常走出「龙回头」反弹。",
+          formula_cn: "首选买入价锚定 max(EMA10, 涨停阳线最低价) 与 EMA20 共振支撑带；止损设在起爆底下方约 3%。",
+          taboo_cn: "未见缩量企稳前切勿一次性满仓，有效跌破起爆底与 20 日均线需果断离场。",
+        },
+        {
+          code: "N_WAVE_BREAKOUT",
+          name_cn: "⚡ 缩量洗盘企稳 · N字放量反包买点",
+          short_note_cn: "涨停洗盘2~10日后重新放量站上5日线，回踩日内均价或突破颈线跟进",
+          trigger_cn: "距前次涨停 2~10 日，今日重新站稳 EMA5、日内翻红且量比回升（≥0.95 倍 5日均量）。",
+          logic_cn: "洗盘调整结束信号出现，主力资金二次点火发动「N字二波」主升行情，属于右侧确认型进攻策略。",
+          formula_cn: "首选低吸价锚定分时均价线（VWAP）与 EMA5；若带量突破前高颈线（右侧突破价）可顺势跟进。",
+          taboo_cn: "无量虚拉突破前高极易冲高回落吃套，必须配合日内明显放量与主线共振。",
+        },
+        {
+          code: "STRONG_RELAY",
+          name_cn: "🔥 今日涨停锁筹 · 次日分时均线低吸/弱转强",
+          short_note_cn: "今日已封死涨停锁筹，不宜盲目排板，重点制定次日分歧回踩承接预案",
+          trigger_cn: "今日封死涨停板（主板 +10% / 创业科创 +20%），筹码日内高度锁定。",
+          logic_cn: "当日封板后排单成交常遇炸板风险，更优解是纳入次日早盘观察池，做分歧回踩均线承接或小高开弱转强。",
+          formula_cn: "定制次日回踩分时均线（较涨停价小幅回撤 1.5%~2.8%）的首选承接价，并给出小高开弱转强确认位。",
+          taboo_cn: "切忌次日巨量高开 >5%~7% 后缩量秒追，谨防获利盘集中兑现形成大面。",
+        },
+        {
+          code: "WAIT_OBSERVE",
+          name_cn: "👀 趋势回撤观察 · 等企稳站回5日线再介入",
+          short_note_cn: "已跌破涨停起爆底或近期尚无涨停，暂列观察，等站回5日线再右侧考虑",
+          trigger_cn: "股价跌破最近涨停起爆阳线最低价，或属于自选跟踪中近期尚未出现涨停的整理标的。",
+          logic_cn: "起爆多头结构暂时受损或缺乏游资进攻合力，上方套牢筹码待消化，优先防守观察。",
+          formula_cn: "仅提供回撤至 EMA20 附近的极端防守观察价，以及重新放量站上 EMA5/EMA10 的企稳确认线。",
+          taboo_cn: "严禁在破位阴跌途中因「觉得跌多了便宜」而盲目重仓抄底补仓。",
+        },
+      ];
+
+      const FALLBACK_FILTERS = [
+        {
+          key: "ALL",
+          label_cn: "全部入围",
+          note_cn: "展示成交额达标且具备近期涨停基因的全部活跃标的；列表中每只股票均配有独立策略备注，点击策略旁 [? 备注] 可定位查看详细战法公式。",
+        },
+        {
+          key: "IN_ZONE",
+          label_cn: "🟢 已到考虑买入价",
+          note_cn: "筛选现价已回落进入「首选买点区间」或「深水支撑区」且多头结构未破位的标的，具备当日分批挂单低吸条件。",
+        },
+        {
+          key: "WAIT_DIP",
+          label_cn: "🟡 挂单等回踩买点",
+          note_cn: "筛选形态强势但现价略高于理想支撑位的标的，建议按系统给出的首选参考买入价预设低吸委托，不盘中追涨。",
+        },
+        {
+          key: "SHRINK_LOCK",
+          label_cn: "💎 爆量板后缩量洗盘",
+          note_cn: "经典游资锁筹模型：涨停后回调 1~7 日，成交量萎缩至涨停峰量的 28%~82% 且守住起爆底，抛压衰竭信号明确。",
+        },
+        {
+          key: "20CM",
+          label_cn: "🚀 20cm创业/科创",
+          note_cn: "仅看创业板（300/301）与科创板（688）±20% 涨跌幅标的，主线爆发期套利空间大，建议单票仓位比主板略轻。",
+        },
+        {
+          key: "STREAK",
+          label_cn: "🔥 连板/多板妖股基因",
+          note_cn: "筛选近 10 日内出现 ≥2 连板或 ≥2 次涨停的高辨识度人气龙头，市场记忆强，首次分歧回踩往往有资金反核承接。",
+        },
+      ];
+
+      function renderPlaybookModal(focusCode = null) {
+        const modes = (rawResult && rawResult.mode_catalog && rawResult.mode_catalog.length)
+          ? rawResult.mode_catalog
+          : FALLBACK_MODES;
+        const strats = (rawResult && rawResult.strategy_catalog && rawResult.strategy_catalog.length)
+          ? rawResult.strategy_catalog
+          : FALLBACK_STRATEGIES;
+        const filters = (rawResult && rawResult.filter_catalog && rawResult.filter_catalog.length)
+          ? rawResult.filter_catalog
+          : FALLBACK_FILTERS;
+
+        document.getElementById("modalModeGrid").innerHTML = modes
+          .map(
+            (m) => `
+            <div class="strat-card ${activeMode === m.mode ? "focus-glow" : ""}">
+              <h4>${esc(m.title_cn)}</h4>
+              <div class="strat-kv"><strong>评分权重：</strong>${esc(m.weights_cn)}</div>
+              <div class="strat-kv"><strong>适用盘面：</strong>${esc(m.scene_cn)}</div>
+              <div class="strat-kv"><strong>策略备注：</strong>${esc(m.note_cn)}</div>
+            </div>`
+          )
+          .join("");
+
+        document.getElementById("modalStrategyGrid").innerHTML = strats
+          .map(
+            (s) => `
+            <div class="strat-card ${focusCode === s.code ? "focus-glow" : ""}" id="strat-card-${esc(s.code)}">
+              <h4>${esc(s.name_cn)}</h4>
+              <div class="strat-kv"><strong>触发形态：</strong>${esc(s.trigger_cn)}</div>
+              <div class="strat-kv"><strong>战法原理：</strong>${esc(s.logic_cn)}</div>
+              <div class="strat-kv"><strong>买点定制公式：</strong>${esc(s.formula_cn)}</div>
+              <div class="strat-kv" style="color:#fda4af"><strong>T+1 风控禁忌：</strong>${esc(s.taboo_cn)}</div>
+            </div>`
+          )
+          .join("");
+
+        const scoreCard = `
+          <div class="strat-card" style="border-color:rgba(251,191,36,0.35)">
+            <h4>📊 四维量化子评分口径备注（0~100分）</h4>
+            <div class="strat-kv"><strong>① 炒作因子共振：</strong>同主线涨停家数集群度 + 连板高度 + 20cm弹性溢价。</div>
+            <div class="strat-kv"><strong>② 近期放量承接：</strong>5日均成交额体量 + 5/20日量比放大 + 爆量板后缩量洗盘锁筹加分。</div>
+            <div class="strat-kv"><strong>③ 涨停板基因度：</strong>近10/20日真实涨停次数 + 距最近涨停鲜活度 + 是否守住涨停实体中位。</div>
+            <div class="strat-kv"><strong>④ 当前买点性价比：</strong>现价距首选低吸价贴近度 + 预期盈亏比(R/R) + 防追高安全边际。</div>
+          </div>`;
+
+        document.getElementById("modalFilterGrid").innerHTML =
+          filters
+            .filter((f) => f.key !== "ALL")
+            .map(
+              (f) => `
+              <div class="strat-card">
+                <h4>${esc(f.label_cn)}</h4>
+                <div class="strat-kv"><strong>筛选备注：</strong>${esc(f.note_cn)}</div>
+              </div>`
+            )
+            .join("") + scoreCard;
+
+        const modalEl = document.getElementById("infoModalBackdrop");
+        modalEl.classList.add("open");
+        if (focusCode) {
+          setTimeout(() => {
+            const target = document.getElementById(`strat-card-${focusCode}`);
+            if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 60);
+        }
+      }
+
+      function updateFilterNoteBanner() {
+        const filters = (rawResult && rawResult.filter_catalog && rawResult.filter_catalog.length)
+          ? rawResult.filter_catalog
+          : FALLBACK_FILTERS;
+        const hit = filters.find((f) => f.key === activeQuickFilter) || filters[0];
+        const el = document.getElementById("activeFilterNoteText");
+        if (el && hit) {
+          el.innerHTML = `📌 <strong>当前筛选备注（${esc(hit.label_cn)}）</strong>：${esc(hit.note_cn)}`;
+        }
+      }
+
+      function esc(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function fmtSigned(v, digits = 2, suffix = "%") {
+        const n = Number(v || 0);
+        return `${n >= 0 ? "+" : ""}${n.toFixed(digits)}${suffix}`;
+      }
+
+      function cnColorCls(v) {
+        const n = Number(v || 0);
+        return n > 0 ? "cn-up" : n < 0 ? "cn-down" : "cn-flat";
+      }
+
+      function modeScore(c) {
+        if (activeMode === "pullback") return Number(c.score_pullback || 0);
+        if (activeMode === "breakout") return Number(c.score_breakout || 0);
+        return Number(c.score_balanced || 0);
+      }
+
+      async function loadScreen(forceRefresh = false) {
+        const btn = document.getElementById("refreshBtn");
+        btn.disabled = true;
+        btn.textContent = "扫描计算中...";
+
+        const ztVal = parseInt(document.getElementById("ztDaysSelect").value, 10);
+        const recentOnly = ztVal > 0;
+        const lookbackDays = ztVal > 0 ? ztVal : 12;
+        const minAmt = parseFloat(document.getElementById("minAmtSelect").value) || 3.0;
+
+        const qs = new URLSearchParams({
+          min_turnover_yi: String(minAmt),
+          recent_zt_only: String(recentOnly),
+          lookback_zt_days: String(lookbackDays),
+          _: String(Date.now()),
+        });
+
+        try {
+          const url = `${forceRefresh ? "/api/a-hype/refresh" : "/api/a-hype"}?${qs.toString()}`;
+          const r = await fetch(url, { method: forceRefresh ? "POST" : "GET", cache: "no-store" });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          rawResult = await r.json();
+          renderOverview();
+          renderTable();
+        } catch (err) {
+          document.getElementById("candTbody").innerHTML = `
+            <tr><td colspan="9" style="text-align:center;padding:32px;color:#fda4af">
+              加载失败：${esc(err.message || err)}（请确认服务已通过 make start 启动）
+            </td></tr>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "↻ 实时重扫买点";
+        }
+      }
+
+      function renderOverview() {
+        if (!rawResult || !rawResult.overview) return;
+        const ov = rawResult.overview;
+        document.getElementById("sessionSub").textContent =
+          `${ov.session_status_cn} · 更新于 ${rawResult.generated_at} · 点击任意股票行展开三档买入挂单与止损预案`;
+
+        const idxList = [ov.sse_index, ov.chinext_index, ov.star50_index].filter(Boolean);
+        const idxHtml = idxList
+          .map(
+            (ix) => `
+            <span class="idx-pill">
+              <span>${esc(ix.name)}</span>
+              <strong>${Number(ix.last).toFixed(2)}</strong>
+              <span class="${cnColorCls(ix.pct_chg)}">${fmtSigned(ix.pct_chg)}</span>
+            </span>`
+          )
+          .join("");
+        document.getElementById("idxStrip").innerHTML =
+          idxHtml + `<span class="env-pill">${esc(ov.hype_env_label)}</span>`;
+
+        document.getElementById("kpiQualified").textContent = `${ov.recent_zt_qualified_count} 只`;
+        document.getElementById("kpiScannedSub").textContent = `全池深度扫描 ${ov.scanned_count} 只`;
+        document.getElementById("kpiInBuyZone").textContent = `${ov.in_buy_zone_count} 只`;
+
+        if (ov.hot_themes && ov.hot_themes.length) {
+          const top = ov.hot_themes[0];
+          document.getElementById("kpiTopTheme").textContent = top.theme;
+          document.getElementById("kpiTopThemeSub").textContent = `近期 ${top.count} 只涨停共振`;
+        } else {
+          document.getElementById("kpiTopTheme").textContent = "均衡轮动";
+          document.getElementById("kpiTopThemeSub").textContent = "暂无单一绝对主线";
+        }
+
+        const tempEl = document.getElementById("kpiTemp");
+        tempEl.textContent = `${Number(ov.market_temperature).toFixed(0)} / 100`;
+        tempEl.style.color = ov.market_temperature >= 65 ? "#fb7185" : ov.market_temperature >= 45 ? "#fde68a" : "#34d399";
+
+        // Hot theme chips
+        const chipsEl = document.getElementById("hotThemeChips");
+        const themes = ov.hot_themes || [];
+        if (activeTheme !== "ALL" && !themes.some((t) => t.theme === activeTheme)) {
+          activeTheme = "ALL";
+        }
+        chipsEl.innerHTML =
+          `<button type="button" class="theme-chip ${activeTheme === "ALL" ? "active" : ""}" data-theme="ALL">全部主线</button>` +
+          themes
+            .map(
+              (t) =>
+                `<button type="button" class="theme-chip ${activeTheme === t.theme ? "active" : ""}" data-theme="${esc(t.theme)}">${esc(t.theme)} (${t.count})</button>`
+            )
+            .join("");
+        chipsEl.querySelectorAll("[data-theme]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeTheme = btn.getAttribute("data-theme") || "ALL";
+            renderOverview();
+            renderTable();
+          });
+        });
+
+        // Custom watchlist pills
+        const watchWrap = document.getElementById("customWatchListWrap");
+        const customs = rawResult.custom_symbols || [];
+        if (customs.length) {
+          watchWrap.innerHTML =
+            `<span style="font-size:0.74rem;color:#94a3b8">自选跟踪:</span>` +
+            customs
+              .map(
+                (sym) =>
+                  `<span class="watch-pill">${esc(sym)}<button type="button" class="watch-del" data-del-sym="${esc(sym)}" title="移除自选">×</button></span>`
+              )
+              .join("");
+          watchWrap.querySelectorAll("[data-del-sym]").forEach((b) => {
+            b.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              const sym = b.getAttribute("data-del-sym");
+              await fetch(`/api/a-hype/watchlist/${encodeURIComponent(sym)}`, { method: "DELETE" });
+              loadScreen(false);
+            });
+          });
+        } else {
+          watchWrap.innerHTML = "";
+        }
+
+        document.getElementById("dataModeNote").textContent =
+          `运行模式：${rawResult.data_mode} · 东方财富近期涨停基因 + 腾讯 A股 LV1 盘口与 65 日前复权 K 线`;
+      }
+
+      function renderTable() {
+        const tbody = document.getElementById("candTbody");
+        if (!rawResult || !Array.isArray(rawResult.candidates)) return;
+
+        const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
+        let rows = rawResult.candidates.filter((c) => {
+          if (activeTheme !== "ALL" && c.macro_theme !== activeTheme) return false;
+          if (q) {
+            const hay = `${c.name} ${c.symbol} ${c.code} ${c.sector} ${c.macro_theme}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (activeQuickFilter === "IN_ZONE") return c.buy_timing_status === "IN_BUY_ZONE";
+          if (activeQuickFilter === "WAIT_DIP") return c.buy_timing_status === "WAIT_DIP";
+          if (activeQuickFilter === "SHRINK_LOCK") return (c.volume_pattern_cn || "").includes("缩量");
+          if (activeQuickFilter === "20CM") return Number(c.limit_pct_rule) >= 20;
+          if (activeQuickFilter === "STREAK") return Number(c.max_streak_10d) >= 2 || Number(c.zt_count_10d) >= 2;
+          return true;
+        });
+
+        rows.sort((a, b) => {
+          if (a.is_custom !== b.is_custom) return a.is_custom ? -1 : 1;
+          return modeScore(b) - modeScore(a);
+        });
+
+        if (!rows.length) {
+          tbody.innerHTML = `
+            <tr><td colspan="9" style="text-align:center;padding:34px;color:#94a3b8">
+              当前筛选条件下暂无匹配标的，可尝试下调「成交额门槛」或切换至「全部入围」。
+            </td></tr>`;
+          return;
+        }
+
+        const htmlParts = [];
+        rows.forEach((c, idx) => {
+          const sc = modeScore(c);
+          const scCls = sc >= 74 ? "score-high" : sc >= 60 ? "score-mid" : "score-low";
+          const scTier = sc >= 74 ? "重点狙击" : sc >= 60 ? "择机低吸" : "观察跟踪";
+          const is20 = Number(c.limit_pct_rule) >= 20;
+
+          const boxCls =
+            c.buy_timing_status === "IN_BUY_ZONE"
+              ? "buy-price-box"
+              : c.buy_timing_status === "OVEREXTENDED"
+              ? "buy-price-box overext"
+              : "buy-price-box wait-dip";
+
+          const stCls =
+            c.buy_timing_status === "IN_BUY_ZONE"
+              ? "st-zone"
+              : c.buy_timing_status === "RIGHT_BREAKOUT"
+              ? "st-brk"
+              : c.buy_timing_status === "OVEREXTENDED"
+              ? "st-over"
+              : "st-wait";
+
+          const ztBadge = c.has_recent_zt
+            ? `<strong style="color:#fb7185">${c.zt_count_10d}次涨停</strong> ${c.max_streak_10d >= 2 ? `<span style="color:#fde047">(${c.max_streak_10d}连板)</span>` : ""}`
+            : `<span style="color:#94a3b8">近${rawResult.lookback_zt_days}日无封板</span>`;
+
+          const distNote =
+            c.dist_to_ideal_buy_pct > 0.4
+              ? `现价高于买点 +${c.dist_to_ideal_buy_pct.toFixed(1)}%`
+              : c.dist_to_ideal_buy_pct < -0.4
+              ? `已低于首选价 ${c.dist_to_ideal_buy_pct.toFixed(1)}%`
+              : `⚡ 现价正处买点附近`;
+
+          const isExp = expandedSymbol === c.symbol;
+          htmlParts.push(`
+            <tr class="cand-row ${isExp ? "expanded" : ""}" data-sym="${esc(c.symbol)}">
+              <td class="mono" style="color:#64748b">${idx + 1}</td>
+              <td>
+                <div class="sym-name">
+                  ${esc(c.name)}
+                  ${c.is_custom ? `<span class="board-pill" style="margin-left:4px">★自选</span>` : ""}
+                </div>
+                <div class="sym-meta">
+                  <span class="sym-code">${esc(c.symbol)}</span>
+                  <span class="board-pill ${is20 ? "b20" : ""}">${esc(c.board_label)}</span>
+                  <span class="sector-pill">${esc(c.sector)}</span>
+                </div>
+              </td>
+              <td class="mono">
+                <div style="font-size:0.94rem;font-weight:800;color:#f8fafc">¥${c.current_price.toFixed(2)}</div>
+                <div class="${cnColorCls(c.pct_chg)}" style="font-weight:700">${fmtSigned(c.pct_chg)}</div>
+                <div style="font-size:0.7rem;color:#64748b">均价 ¥${c.intraday_vwap.toFixed(2)}</div>
+              </td>
+              <td>
+                <div class="mono" style="font-weight:700;color:#f8fafc">
+                  今 ${c.today_turnover_yi.toFixed(2)}亿 <span style="color:#94a3b8;font-weight:400">/ 5日均 ${c.avg_turnover_5d_yi.toFixed(1)}亿</span>
+                </div>
+                <div class="mono" style="font-size:0.74rem;color:#cbd5e1;margin-top:2px">
+                  5/20量比 <strong style="color:#38bdf8">${c.vol_ratio_5_20.toFixed(2)}x</strong> · 换手 ${c.turnover_rate_pct.toFixed(1)}%
+                </div>
+                <div style="font-size:0.71rem;color:#fde68a;margin-top:2px">${esc(c.volume_pattern_cn)}</div>
+              </td>
+              <td>
+                <div>${ztBadge}</div>
+                <div style="font-size:0.72rem;color:#94a3b8;margin-top:2px">
+                  ${c.has_recent_zt ? `最近板: ${esc(c.last_zt_date)} (${c.days_since_last_zt === 0 ? "今日" : c.days_since_last_zt + "日前"})` : esc(c.macro_theme)}
+                </div>
+                <div style="margin-top:3px">
+                  ${(c.signal_tags || []).slice(0, 3).map((t) => `<span class="sig-badge">${esc(t)}</span>`).join("")}
+                </div>
+              </td>
+              <td>
+                <div style="font-weight:700;color:#f8fafc;font-size:0.8rem;display:flex;align-items:center;flex-wrap:wrap;gap:3px">
+                  <span>${esc(c.strategy_name_cn)}</span>
+                  <button type="button" class="strat-help-chip" data-strat-help="${esc(c.strategy_code)}" title="点击查看该策略详细备注、触发条件与买点公式">? 备注</button>
+                </div>
+                ${c.strategy_note_cn ? `<div class="strat-inline-note">备注：${esc(c.strategy_note_cn)}</div>` : ""}
+                <span class="status-badge ${stCls}">${esc(c.buy_timing_label_cn)}</span>
+              </td>
+              <td>
+                <div class="${boxCls}">
+                  <div style="font-size:0.7rem;color:#cbd5e1">首选参考买点:</div>
+                  <div class="buy-main-px">¥${c.ideal_buy_price.toFixed(2)}</div>
+                  <div class="mono" style="font-size:0.71rem;color:#94a3b8">
+                    区间 ¥${c.buy_zone_low.toFixed(2)} ~ ¥${c.buy_zone_high.toFixed(2)}
+                  </div>
+                  <div style="font-size:0.69rem;color:#7dd3fc;margin-top:2px">${esc(distNote)}</div>
+                </div>
+              </td>
+              <td class="mono" style="font-size:0.76rem">
+                <div style="color:#34d399">止损: ¥${c.stop_loss_price.toFixed(2)} (${c.stop_loss_pct.toFixed(1)}%)</div>
+                <div style="color:#fb7185;margin-top:2px">目标1: ¥${c.target_1_price.toFixed(2)} (+${c.target_1_pct.toFixed(1)}%)</div>
+                <div style="color:#cbd5e1;margin-top:2px">盈亏比 <strong style="color:#fde68a">${c.reward_risk_ratio.toFixed(2)}:1</strong></div>
+              </td>
+              <td>
+                <div class="score-pill ${scCls}">
+                  <span>${sc.toFixed(1)}</span>
+                  <span class="score-tier">${scTier}</span>
+                </div>
+              </td>
+            </tr>
+          `);
+
+          if (isExp) {
+            htmlParts.push(renderDetailRow(c));
+          }
+        });
+
+        tbody.innerHTML = htmlParts.join("");
+        tbody.querySelectorAll("[data-strat-help]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const code = btn.getAttribute("data-strat-help");
+            renderPlaybookModal(code);
+          });
+        });
+        tbody.querySelectorAll("tr.cand-row").forEach((tr) => {
+          tr.addEventListener("click", () => {
+            const sym = tr.getAttribute("data-sym");
+            expandedSymbol = expandedSymbol === sym ? null : sym;
+            renderTable();
+          });
+        });
+      }
+
+      function renderDetailRow(c) {
+        const bars = [
+          ["炒作因子共振", c.hype_factor_score],
+          ["近期放量承接", c.volume_surge_score],
+          ["涨停板基因度", c.limit_up_gene_score],
+          ["当前买点性价比", c.entry_timing_score],
+        ];
+        return `
+          <tr class="detail-row">
+            <td colspan="9">
+              <div class="detail-grid">
+                <div class="detail-box">
+                  <h4>📊 四维游资量化评分 &amp; 涨停阳线关键锚点</h4>
+                  ${bars
+                    .map(
+                      ([lbl, val]) => `
+                      <div class="bar-row">
+                        <span style="color:#cbd5e1">${lbl}</span>
+                        <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.max(4, val))}%"></div></div>
+                        <span class="mono" style="text-align:right;font-weight:700">${val.toFixed(0)}</span>
+                      </div>`
+                    )
+                    .join("")}
+                  <div class="mono" style="margin-top:10px;font-size:0.74rem;color:#94a3b8;line-height:1.65">
+                    • 流通市值：<strong style="color:#f8fafc">${c.float_mkt_cap_yi.toFixed(1)} 亿元</strong> | 近10日峰值成交：<strong style="color:#f8fafc">${c.peak_turnover_10d_yi.toFixed(2)} 亿元</strong><br/>
+                    • 涨停阳线锚点：收盘 <strong style="color:#fb7185">¥${c.last_zt_close.toFixed(2)}</strong> · 实体中枢 <strong style="color:#fde68a">¥${c.last_zt_mid.toFixed(2)}</strong> · 起爆底 <strong style="color:#34d399">¥${c.last_zt_low.toFixed(2)}</strong><br/>
+                    • 均线支撑：EMA5 <strong>¥${c.ema_5.toFixed(2)}</strong> · EMA10 <strong>¥${c.ema_10.toFixed(2)}</strong> · EMA20 <strong>¥${c.ema_20.toFixed(2)}</strong>
+                  </div>
+                </div>
+
+                <div class="detail-box" style="border-color:rgba(250,204,21,0.32)">
+                  <h4>🎯 ${esc(c.name)} (${esc(c.symbol)}) 定制分档买入价与止盈止损表</h4>
+                  <div class="ladder-grid">
+                    <div class="ladder-item" style="border-color:rgba(52,211,153,0.4)">
+                      <div class="lbl">① 首选考虑买入价 (分批主买带)</div>
+                      <div class="val" style="color:#fde047">¥${c.ideal_buy_price.toFixed(2)} <span style="font-size:0.73rem;color:#a7f3d0">(${c.buy_zone_low.toFixed(2)}~${c.buy_zone_high.toFixed(2)})</span></div>
+                    </div>
+                    <div class="ladder-item">
+                      <div class="lbl">② 稳健接针防守买点 (10日线/涨停底)</div>
+                      <div class="val" style="color:#38bdf8">¥${c.deep_buy_price.toFixed(2)}</div>
+                    </div>
+                    <div class="ladder-item">
+                      <div class="lbl">③ 右侧放量突破跟进价 (确认转强)</div>
+                      <div class="val" style="color:#fb7185">¥${c.breakout_buy_price.toFixed(2)}</div>
+                    </div>
+                    <div class="ladder-item">
+                      <div class="lbl">🚫 追高警戒上限 (高于此价勿追)</div>
+                      <div class="val" style="color:#fca5a5">¥${c.chase_warn_price.toFixed(2)}</div>
+                    </div>
+                    <div class="ladder-item">
+                      <div class="lbl">🛡️ 次日 T+1 破位止损线</div>
+                      <div class="val" style="color:#34d399">¥${c.stop_loss_price.toFixed(2)} (${c.stop_loss_pct.toFixed(2)}%)</div>
+                    </div>
+                    <div class="ladder-item">
+                      <div class="lbl">🏁 止盈目标 T1 / T2</div>
+                      <div class="val" style="color:#fb7185">¥${c.target_1_price.toFixed(2)} / ¥${c.target_2_price.toFixed(2)}</div>
+                    </div>
+                  </div>
+                  <div style="font-size:0.75rem;color:#fde68a;background:rgba(245,158,11,0.10);padding:7px 9px;border-radius:7px">
+                    💼 <strong>仓位与资金参考</strong>：${esc(c.position_advice_cn)}
+                  </div>
+                </div>
+
+                <div class="detail-box">
+                  <h4>🧭 交易策略备注说明 &amp; 风险排雷</h4>
+                  <div style="background:rgba(56,189,248,0.09);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 9px;margin-bottom:8px;font-size:0.74rem;line-height:1.52;color:#e2e8f0">
+                    <div style="font-weight:800;color:#7dd3fc;margin-bottom:2px">📌 战法备注：${esc(c.strategy_name_cn)}</div>
+                    ${c.strategy_trigger_cn ? `<div>• <strong>触发条件：</strong>${esc(c.strategy_trigger_cn)}</div>` : ""}
+                    ${c.strategy_formula_cn ? `<div>• <strong>买点算法：</strong>${esc(c.strategy_formula_cn)}</div>` : ""}
+                    ${c.strategy_taboo_cn ? `<div style="color:#fda4af">• <strong>操作禁忌：</strong>${esc(c.strategy_taboo_cn)}</div>` : ""}
+                  </div>
+                  <ul class="detail-list">
+                    ${(c.strategy_bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}
+                  </ul>
+                  <div style="margin-top:8px;padding-top:7px;border-top:1px dashed rgba(148,163,184,0.2);font-size:0.74rem;color:#fda4af">
+                    ${(c.risk_warnings || []).map((w) => `<div>⚠️ ${esc(w)}</div>`).join("")}
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+
+      // Event bindings
+      document.querySelectorAll(".style-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeMode = btn.getAttribute("data-mode") || "balanced";
+          document.querySelectorAll(".style-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("modeDesc").innerHTML = MODE_DESCRIPTIONS[activeMode] || "";
+          renderTable();
+        });
+      });
+
+      document.querySelectorAll("#quickFilterChips .tag-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          activeQuickFilter = chip.getAttribute("data-qf") || "ALL";
+          document.querySelectorAll("#quickFilterChips .tag-chip").forEach((c) => c.classList.remove("active"));
+          chip.classList.add("active");
+          updateFilterNoteBanner();
+          renderTable();
+        });
+      });
+
+      document.getElementById("searchInput").addEventListener("input", () => renderTable());
+      document.getElementById("ztDaysSelect").addEventListener("change", () => loadScreen(false));
+      document.getElementById("minAmtSelect").addEventListener("change", () => loadScreen(false));
+      document.getElementById("refreshBtn").addEventListener("click", () => loadScreen(true));
+
+      document.getElementById("addWatchBtn").addEventListener("click", async () => {
+        const inp = document.getElementById("addWatchInput");
+        const val = (inp.value || "").trim();
+        if (!val) return;
+        try {
+          const r = await fetch("/api/a-hype/watchlist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ symbol: val }),
+          });
+          const data = await r.json();
+          if (!r.ok) {
+            alert(data.detail || "代码格式有误");
+            return;
+          }
+          inp.value = "";
+          loadScreen(false);
+        } catch (err) {
+          alert("添加失败：" + err.message);
+        }
+      });
+
+      document.getElementById("addWatchInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") document.getElementById("addWatchBtn").click();
+      });
+
+      // Info modal
+      const modal = document.getElementById("infoModalBackdrop");
+      document.getElementById("infoModalBtn").addEventListener("click", () => renderPlaybookModal(null));
+      document.getElementById("openPlaybookLink").addEventListener("click", () => renderPlaybookModal(null));
+      document.getElementById("closeInfoModalBtn").addEventListener("click", () => modal.classList.remove("open"));
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.classList.remove("open");
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") modal.classList.remove("open");
+      });
+
+      updateFilterNoteBanner();
+      loadScreen(false);
+    })();
+  </script>
+</body>
+</html>

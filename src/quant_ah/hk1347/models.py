@@ -94,8 +94,39 @@ class HK1347PriceLevel(BaseModel):
     diff_from_last_pct: float
     lot_amount_hkd: float
     net_edge_after_fee_pct: float
+    edge_ref_label_cn: str = ""
+    post_trade_avg_cost_hkd: Optional[float] = None
     trigger_condition: str
     execution_note: str
+
+
+class HK1347PositionConfig(BaseModel):
+    cost_price: Optional[float] = None
+    shares: int = 1000
+    updated_at: str = ""
+    note: str = ""
+
+
+class HK1347PositionAnalysis(BaseModel):
+    has_position: bool = False
+    cost_price: Optional[float] = None
+    shares: int = 1000
+    lots: float = 1.0
+    cost_amount_hkd: float = 0.0
+    market_value_hkd: float = 0.0
+    gross_pnl_pct: float = 0.0
+    net_pnl_pct: float = 0.0
+    net_pnl_hkd: float = 0.0
+    breakeven_price: Optional[float] = None
+    dist_to_breakeven_pct: float = 0.0
+    protect_stop_price: Optional[float] = None
+    add_one_lot_ideal_avg_cost: Optional[float] = None
+    t0_lot_net_profit_hkd: float = 0.0
+    t0_cost_reduction_per_share: float = 0.0
+    position_zone: str = "FLAT"        # FLAT / PROFIT_CUSHION / NEAR_BREAKEVEN / LIGHT_DRAWDOWN / DEEP_DRAWDOWN
+    position_zone_cn: str = "空仓观望 · 未设置成本价"
+    primary_action_cn: str = "当前未录入持仓成本，系统按空仓建仓视角生成低吸买点与波段止盈阶梯。"
+    tactical_tips: list[str] = Field(default_factory=list)
 
 
 class HK1347TechnicalMetrics(BaseModel):
@@ -195,6 +226,7 @@ class HK1347AnalysisResult(BaseModel):
     quote: HK1347QuoteSnapshot
     technical: HK1347TechnicalMetrics
     action_plan: HK1347ActionPlan
+    position: HK1347PositionAnalysis = Field(default_factory=HK1347PositionAnalysis)
     peer_linkage: HK1347PeerLinkage
     intraday_series: list[HK1347IntradayPoint] = Field(default_factory=list)
     daily_bars: list[HK1347DailyBarItem] = Field(default_factory=list)

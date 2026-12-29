@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>本地数据与历史报告清理中心 | Quant-AH</title>
+  <link rel="stylesheet" href="/styles.css?v=6.3" />
+  <style>
+    body {
+      padding: 16px 20px 48px;
+    }
+    .cln-shell {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    .cln-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 18px;
+      background: rgba(10, 16, 30, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      border-radius: 14px;
+      position: sticky;
+      top: 10px;
+      z-index: 60;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+      margin-bottom: 14px;
+    }
+    .cln-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .cln-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: #fff;
+    }
+    .cln-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .cln-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-lite {
+      cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 9px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-lite:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #fff;
+    }
+    .btn-preview {
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.30), rgba(99, 102, 241, 0.25));
+      color: #fff;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 9px;
+    }
+    .btn-preview:hover {
+      filter: brightness(1.12);
+    }
+    .btn-danger {
+      cursor: pointer;
+      border: 1px solid rgba(244, 63, 94, 0.65);
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.42), rgba(239, 68, 68, 0.32));
+      color: #fff;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 9px;
+    }
+    .btn-danger:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    /* Overview KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 900px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    .kpi-card {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .kpi-label {
+      font-size: 0.74rem;
+      color: #94a3b8;
+    }
+    .kpi-val {
+      font-size: 1.3rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      color: #f8fafc;
+      margin-top: 4px;
+    }
+    .kpi-sub {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-top: 3px;
+    }
+
+    /* Control Panel */
+    .panel {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+    .panel-title {
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-bottom: 12px;
+    }
+    .date-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .date-input {
+      background: rgba(2, 6, 23, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.88rem;
+      font-family: var(--mono);
+      outline: none;
+    }
+    .quick-btn {
+      cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(2, 6, 23, 0.52);
+      color: #cbd5e1;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    .quick-btn:hover {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #fff;
+    }
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .cat-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      cursor: pointer;
+    }
+    .cat-item:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .cat-item input[type="checkbox"] {
+      margin-top: 3px;
+      transform: scale(1.15);
+      accent-color: #0ea5e9;
+    }
+    .cat-name {
+      font-weight: 700;
+      font-size: 0.84rem;
+      color: #f8fafc;
+    }
+    .cat-desc {
+      font-size: 0.74rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .cat-meta {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: #7dd3fc;
+      margin-top: 5px;
+    }
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .protected-note {
+      font-size: 0.75rem;
+      color: #34d399;
+    }
+
+    /* Preview Results */
+    table.cln-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      margin-top: 8px;
+    }
+    table.cln-table th {
+      text-align: left;
+      padding: 8px 10px;
+      background: rgba(2, 6, 23, 0.75);
+      color: #94a3b8;
+      font-size: 0.73rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    table.cln-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+      color: #e2e8f0;
+    }
+    .mono {
+      font-family: var(--mono);
+    }
+    .summary-banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.10);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      font-size: 0.83rem;
+      color: #e0f2fe;
+      margin-bottom: 12px;
+    }
+    .summary-banner.done {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(52, 211, 153, 0.38);
+      color: #d1fae5;
+    }
+  </style>
+</head>
+<body>
+  <div class="cln-shell">
+    <header class="cln-topbar">
+      <div class="cln-brand">
+        <div class="cln-logo">🧹</div>
+        <div>
+          <div class="cln-title">本地数据与历史报告清理中心</div>
+          <div class="cln-sub">按截止日期安全预览并清理 reports / 涨停快照 / 决策数仓 / SQLite 历史数据</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a href="/" class="btn-lite">← 返回主看板</a>
+        <a href="/a-hype" class="btn-lite">🚀 A股放量买点</a>
+        <a href="/us-short" class="btn-lite">美股高位做空</a>
+      </div>
+    </header>
+
+    <!-- Storage Overview KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">本地数据总占用</div>
+        <div class="kpi-val" id="kpiSize">--</div>
+        <div class="kpi-sub" id="kpiFiles">--</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">每日复盘报告</div>
+        <div class="kpi-val" id="kpiReports">--</div>
+        <div class="kpi-sub" id="kpiReportsRange">--</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">涨停池快照与复盘</div>
+        <div class="kpi-val" id="kpiLimitUp">--</div>
+        <div class="kpi-sub" id="kpiLimitUpRange">--</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">数仓与数据库记录</div>
+        <div class="kpi-val" id="kpiRows">--</div>
+        <div class="kpi-sub">Parquet + SQLite 历史行</div>
+      </div>
+    </section>
+
+    <!-- Date Picker & Category Selector -->
+    <section class="panel">
+      <div class="panel-title">1. 选择清理截止日期（将清理所选日期及之前的数据）与清理范围</div>
+
+      <div class="date-row">
+        <label for="cutoffDate" style="font-size:0.84rem; color:#cbd5e1; font-weight:700;">清理截止日期 (≤)：</label>
+        <input id="cutoffDate" class="date-input" type="date" />
+        <button type="button" class="quick-btn" data-days="1">昨日及之前</button>
+        <button type="button" class="quick-btn" data-days="7">7天前</button>
+        <button type="button" class="quick-btn" data-days="15">15天前</button>
+        <button type="button" class="quick-btn" data-days="30">30天前</button>
+      </div>
+
+      <div class="cat-grid" id="catGrid"></div>
+
+      <div class="action-row">
+        <div class="protected-note" id="protectedNote">
+          🛡️ 受保护文件（绝不删除）：自定义美股做空清单、涨停自适应策略状态、活跃持仓表
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" id="previewBtn" class="btn-preview">🔍 预览待清理内容</button>
+          <button type="button" id="executeBtn" class="btn-danger" disabled>🗑️ 确认执行清理</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preview / Result Panel -->
+    <section class="panel" id="resultPanel" style="display:none;">
+      <div class="panel-title" id="resultTitle">2. 预览结果</div>
+      <div class="summary-banner" id="resultSummary"></div>
+
+      <div id="tablesWrap" style="margin-bottom:14px;"></div>
+      <div id="filesWrap"></div>
+    </section>
+  </div>
+
+  <script>
+    const el = {
+      kpiSize: document.getElementById("kpiSize"),
+      kpiFiles: document.getElementById("kpiFiles"),
+      kpiReports: document.getElementById("kpiReports"),
+      kpiReportsRange: document.getElementById("kpiReportsRange"),
+      kpiLimitUp: document.getElementById("kpiLimitUp"),
+      kpiLimitUpRange: document.getElementById("kpiLimitUpRange"),
+      kpiRows: document.getElementById("kpiRows"),
+      cutoffDate: document.getElementById("cutoffDate"),
+      catGrid: document.getElementById("catGrid"),
+      protectedNote: document.getElementById("protectedNote"),
+      previewBtn: document.getElementById("previewBtn"),
+      executeBtn: document.getElementById("executeBtn"),
+      resultPanel: document.getElementById("resultPanel"),
+      resultTitle: document.getElementById("resultTitle"),
+      resultSummary: document.getElementById("resultSummary"),
+      tablesWrap: document.getElementById("tablesWrap"),
+      filesWrap: document.getElementById("filesWrap")
+    };
+
+    let lastPreviewKey = "";
+
+    function fmtBytes(b) {
+      if (!b || b <= 0) return "0 B";
+      if (b < 1024) return `${b} B`;
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+      return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function setDaysAgo(days) {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      el.cutoffDate.value = d.toISOString().slice(0, 10);
+      invalidatePreview();
+    }
+
+    function getSelectedCategories() {
+      return [...el.catGrid.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.value);
+    }
+
+    function invalidatePreview() {
+      lastPreviewKey = "";
+      el.executeBtn.disabled = true;
+    }
+
+    async function loadOverview() {
+      const resp = await fetch("/api/storage/overview");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const ov = await resp.json();
+
+      el.kpiSize.textContent = fmtBytes(ov.total_bytes);
+      el.kpiFiles.textContent = `共 ${ov.total_files} 个数据文件`;
+
+      const byCat = Object.fromEntries((ov.categories || []).map(c => [c.category, c]));
+      const rep = byCat.reports || {};
+      const lu = byCat.limit_up_files || {};
+      const totalRows = (ov.categories || []).reduce((acc, c) => acc + (c.row_count || 0), 0);
+
+      el.kpiReports.textContent = `${rep.file_count || 0} 份`;
+      el.kpiReportsRange.textContent = rep.min_date ? `${rep.min_date} ~ ${rep.max_date}` : "暂无报告";
+      el.kpiLimitUp.textContent = `${lu.file_count || 0} 个`;
+      el.kpiLimitUpRange.textContent = lu.min_date ? `${lu.min_date} ~ ${lu.max_date}` : "暂无快照";
+      el.kpiRows.textContent = `${totalRows.toLocaleString()} 行`;
+
+      el.catGrid.innerHTML = (ov.categories || []).map(c => `
+        <label class="cat-item">
+          <input type="checkbox" value="${c.category}" ${c.default_selected ? "checked" : ""} />
+          <div>
+            <div class="cat-name">${c.label}</div>
+            <div class="cat-desc">${c.description}</div>
+            <div class="cat-meta">
+              ${c.file_count} 文件 · ${fmtBytes(c.total_bytes)}${c.row_count !== null ? ` · ${c.row_count.toLocaleString()} 行` : ""}${c.min_date ? ` · ${c.min_date} ~ ${c.max_date}` : ""}
+            </div>
+          </div>
+        </label>
+      `).join("");
+
+      el.catGrid.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener("change", invalidatePreview);
+      });
+
+      if (ov.protected_files && ov.protected_files.length) {
+        el.protectedNote.textContent = `🛡️ 受保护文件（绝不删除）：${ov.protected_files.join("、")} 及当前持仓表`;
+      }
+    }
+
+    function renderResult(res) {
+      el.resultPanel.style.display = "block";
+      if (res.dry_run) {
+        el.resultTitle.textContent = `2. 预览待清理内容（截止日期 ≤ ${res.cutoff_date}，尚未删除）`;
+        el.resultSummary.className = "summary-banner";
+        el.resultSummary.textContent =
+          `预计删除 ${res.matched_file_count} 个文件，裁剪 ${res.matched_row_count.toLocaleString()} 条数据库/Parquet 历史记录（文件预计释放 ${fmtBytes(res.freed_bytes)}）。`;
+      } else {
+        el.resultTitle.textContent = `2. 清理完成（截止日期 ≤ ${res.cutoff_date}）`;
+        el.resultSummary.className = "summary-banner done";
+        el.resultSummary.textContent =
+          `✅ 已删除 ${res.deleted_file_count} 个文件，裁剪 ${res.deleted_row_count.toLocaleString()} 条历史记录，共释放 ${fmtBytes(res.freed_bytes)}。`;
+      }
+
+      if (res.tables && res.tables.length) {
+        el.tablesWrap.innerHTML = `
+          <div style="font-size:0.8rem; font-weight:700; color:#cbd5e1;">Parquet / SQLite 历史表裁剪明细</div>
+          <table class="cln-table">
+            <thead>
+              <tr><th>目标表/文件</th><th>总行数</th><th>${res.dry_run ? "待裁剪行数" : "已裁剪行数"}</th><th>保留行数</th></tr>
+            </thead>
+            <tbody>
+              ${res.tables.map(t => `
+                <tr>
+                  <td class="mono">${t.target}</td>
+                  <td class="mono">${t.total_rows.toLocaleString()}</td>
+                  <td class="mono" style="color:${t.matched_rows > 0 ? '#fb7185' : '#64748b'}; font-weight:700;">${t.matched_rows.toLocaleString()}</td>
+                  <td class="mono" style="color:#34d399;">${t.remaining_rows.toLocaleString()}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`;
+      } else {
+        el.tablesWrap.innerHTML = "";
+      }
+
+      if (res.files && res.files.length) {
+        el.filesWrap.innerHTML = `
+          <div style="font-size:0.8rem; font-weight:700; color:#cbd5e1;">${res.dry_run ? "待删除文件清单" : "已删除文件清单"} (${res.files.length})</div>
+          <table class="cln-table">
+            <thead>
+              <tr><th>文件路径</th><th>文件日期</th><th>大小</th></tr>
+            </thead>
+            <tbody>
+              ${res.files.map(f => `
+                <tr>
+                  <td class="mono">${f.rel_path}</td>
+                  <td class="mono">${f.item_date}</td>
+                  <td class="mono">${fmtBytes(f.size_bytes)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`;
+      } else {
+        el.filesWrap.innerHTML = '<div style="font-size:0.8rem; color:#94a3b8;">该截止日期及之前没有匹配的历史文件。</div>';
+      }
+    }
+
+    async function doPreview() {
+      const cutoff = el.cutoffDate.value;
+      const cats = getSelectedCategories();
+      if (!cutoff) {
+        alert("请先选择清理截止日期");
+        return;
+      }
+      if (!cats.length) {
+        alert("请至少勾选一个清理类别");
+        return;
+      }
+      el.previewBtn.disabled = true;
+      try {
+        const resp = await fetch("/api/storage/cleanup/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cutoff_date: cutoff, categories: cats })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const res = await resp.json();
+        renderResult(res);
+        const hasAnything = res.matched_file_count > 0 || res.matched_row_count > 0;
+        lastPreviewKey = `${cutoff}|${cats.join(",")}`;
+        el.executeBtn.disabled = !hasAnything;
+      } finally {
+        el.previewBtn.disabled = false;
+      }
+    }
+
+    async function doExecute() {
+      const cutoff = el.cutoffDate.value;
+      const cats = getSelectedCategories();
+      if (`${cutoff}|${cats.join(",")}` !== lastPreviewKey) {
+        alert("参数已变更，请先重新预览再执行清理");
+        return;
+      }
+      if (!confirm(`确认永久清理 ${cutoff} 及之前的选中历史数据吗？此操作不可撤销。`)) return;
+      el.executeBtn.disabled = true;
+      try {
+        const resp = await fetch("/api/storage/cleanup/execute", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cutoff_date: cutoff, categories: cats })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const res = await resp.json();
+        renderResult(res);
+        lastPreviewKey = "";
+        await loadOverview();
+      } catch (err) {
+        alert(`清理失败：${err.message}`);
+      }
+    }
+
+    document.querySelectorAll(".quick-btn").forEach(btn => {
+      btn.addEventListener("click", () => setDaysAgo(Number(btn.getAttribute("data-days"))));
+    });
+    el.cutoffDate.addEventListener("change", invalidatePreview);
+    el.previewBtn.addEventListener("click", doPreview);
+    el.executeBtn.addEventListener("click", doExecute);
+
+    // Default to 7 days ago
+    setDaysAgo(7);
+    loadOverview();
+  </script>
+</body>
+</html>

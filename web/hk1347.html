@@ -339,6 +339,129 @@
       background: linear-gradient(90deg, #38bdf8, #10b981);
     }
 
+    /* ==================== EDITABLE COST BASIS & POSITION DECISION BAR ==================== */
+    .pos-cost-panel {
+      background: linear-gradient(140deg, rgba(15, 23, 42, 0.94), rgba(17, 36, 58, 0.82));
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
+      display: grid;
+      gap: 13px;
+    }
+    .pos-cost-panel.zone-profit {
+      border-color: rgba(244, 63, 94, 0.5);
+      background: linear-gradient(140deg, rgba(36, 14, 28, 0.72), rgba(15, 23, 42, 0.94));
+    }
+    .pos-cost-panel.zone-loss {
+      border-color: rgba(16, 185, 129, 0.48);
+      background: linear-gradient(140deg, rgba(10, 34, 30, 0.72), rgba(15, 23, 42, 0.94));
+    }
+    .pos-cost-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .pos-cost-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .cost-field-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(10, 16, 30, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 9px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+    .cost-num-input {
+      width: 96px;
+      background: transparent;
+      border: none;
+      color: #f8fafc;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 0.94rem;
+      text-align: right;
+      outline: none;
+    }
+    .cost-num-input::placeholder {
+      color: #64748b;
+      font-weight: 500;
+      font-size: 0.78rem;
+    }
+    .trade-calc-drawer {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      background: rgba(10, 16, 30, 0.82);
+      border: 1px dashed rgba(245, 158, 11, 0.42);
+      font-size: 0.79rem;
+    }
+    .trade-calc-drawer.open {
+      display: flex;
+    }
+    .pos-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 1120px) {
+      .pos-kpi-strip { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .pos-kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    .pos-kpi-card {
+      background: rgba(10, 16, 30, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 9px 12px;
+    }
+    .pos-kpi-card .pk-label {
+      font-size: 0.73rem;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+    .pos-kpi-card .pk-val {
+      font-family: var(--mono);
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 3px;
+    }
+    .pos-kpi-card .pk-sub {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .pos-advice-banner {
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-left: 4px solid #38bdf8;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 0.83rem;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
     /* ==================== PRICE ALERT BAR & POPUP MODAL ==================== */
     .alert-watch-bar {
       background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 27, 75, 0.68));
@@ -875,6 +998,7 @@
 
       <div class="hk-toolbar">
         <a href="index.html" class="back-link">← 返回 Quant-AH 主控制台</a>
+        <a href="/a-hype" class="back-link" style="border-color:rgba(251,191,36,0.48);color:#fde68a">🚀 A股放量涨停买点</a>
         <a href="index.html#limit-up" class="back-link" style="border-color:rgba(244,63,94,0.45);color:#ffe4e6">🔥 A股涨停封板</a>
         <a href="https://etf-flow-tracker-58554.app.workbuddy.host/?sharecode=WMYA7Q3KCN" target="_blank" rel="noopener noreferrer" class="back-link national-team-nav-link" title="打开国家队 ETF 资金追踪看板">🛡️ 国家队追踪 ↗</a>
 
@@ -965,6 +1089,103 @@
             <span style="font-size:0.72rem;color:#94a3b8">HKD</span>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Editable Holding Cost Basis & Real-Time Position Decision Bar -->
+    <section class="pos-cost-panel" id="positionCostPanel">
+      <div class="pos-cost-top">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span style="font-weight:800;font-size:0.98rem;color:#f8fafc">💼 我的当前持仓成本与实时交易决策联动</span>
+          <span id="posZoneBadge" class="pill">空仓观望 · 未设成本</span>
+          <span id="posUpdatedNote" style="font-size:0.75rem;color:#94a3b8;font-family:var(--mono)">输入成本价后，全页止盈/补仓/做T建议将实时围绕你的均价动态重算</span>
+        </div>
+
+        <div class="pos-cost-controls">
+          <label class="cost-field-inline" for="costPriceInput">
+            <span>当前成本价</span>
+            <input type="number" id="costPriceInput" class="cost-num-input" step="0.01" min="0.01" placeholder="未持仓(空仓)" />
+            <span style="color:#94a3b8;font-family:var(--mono)">HKD</span>
+          </label>
+
+          <label class="cost-field-inline" for="costSharesInput">
+            <span>持仓股数</span>
+            <input type="number" id="costSharesInput" class="cost-num-input" style="width:78px" step="1000" min="100" value="1000" />
+            <span style="color:#94a3b8;font-family:var(--mono)">股</span>
+          </label>
+
+          <button type="button" id="btnSaveCostPrice" class="mini-btn" style="background:rgba(14,165,233,0.26);border-color:#38bdf8;color:#f8fafc">
+            💾 更新成本并重算
+          </button>
+          <button type="button" id="btnToggleTradeCalc" class="mini-btn" style="border-color:rgba(245,158,11,0.48);color:#fde68a" title="买入加仓或卖出做T后，自动按成交价与股数重算最新持仓均价">
+            🧮 记一笔买卖算新成本
+          </button>
+          <button type="button" id="btnClearCostPrice" class="mini-btn ghost" title="清空成本价，恢复空仓建仓分析模式">
+            🧹 设为空仓
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Trade Fill Cost Adjuster (for T+0 / Add / Trim) -->
+      <div class="trade-calc-drawer" id="tradeCalcDrawer">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong style="color:#fde68a">⚡ 交易变动自动重算成本：</strong>
+          <select id="tradeSideSelect" class="auto-select" style="padding:5px 9px;font-size:0.78rem">
+            <option value="BUY">🔴 买入 (新建仓 / 补仓加仓)</option>
+            <option value="SELL">🟢 卖出 (T+0高抛 / 减仓摊薄成本)</option>
+          </select>
+          <span style="color:#cbd5e1">成交价</span>
+          <input type="number" id="tradeExecPriceInput" class="probe-input" style="width:98px" step="0.05" min="0.05" placeholder="港元价" />
+          <button type="button" id="btnFillLivePxToTrade" class="mini-btn ghost" style="padding:4px 8px;font-size:0.73rem">填入现价</button>
+          <span style="color:#cbd5e1">成交股数</span>
+          <input type="number" id="tradeExecSharesInput" class="probe-input" style="width:92px" step="1000" min="100" value="1000" />
+          <button type="button" id="btnApplyTradeCalc" class="mini-btn" style="border-color:rgba(245,158,11,0.6);background:rgba(245,158,11,0.2);color:#fef3c7">
+            ✅ 套用成交更新均价
+          </button>
+        </div>
+        <div style="color:#94a3b8;font-size:0.74rem">
+          已自动计入港股单边印花税与规费(~0.14%)；清仓至 0 股自动切换回空仓模式
+        </div>
+      </div>
+
+      <!-- Active Position KPIs (shown when cost_price > 0) -->
+      <div class="pos-kpi-strip" id="posKpiStrip" style="display:none">
+        <div class="pos-kpi-card">
+          <div class="pk-label"><span>持仓成本 / 仓位市值</span></div>
+          <div class="pk-val" id="pkCostVal">-- HKD</div>
+          <div class="pk-sub" id="pkPositionSub">-- 股 (-- 手) · 市值 --</div>
+        </div>
+        <div class="pos-kpi-card">
+          <div class="pk-label"><span>实时扣费净盈亏</span><span style="font-size:0.68rem">含双边税费</span></div>
+          <div class="pk-val" id="pkNetPnlPct">--%</div>
+          <div class="pk-sub" id="pkNetPnlHkd">净盈亏额 -- HKD</div>
+        </div>
+        <div class="pos-kpi-card">
+          <div class="pk-label"><span>含税费保本解套价</span></div>
+          <div class="pk-val" id="pkBreakevenPx" style="color:#fbbf24">-- HKD</div>
+          <div class="pk-sub" id="pkBreakevenDist">距现价 --%</div>
+        </div>
+        <div class="pos-kpi-card">
+          <div class="pk-label">
+            <span>持仓保护 / 止损底线</span>
+            <button type="button" id="btnPinProtectStop" class="lv-pin-btn" style="padding:1px 6px;font-size:0.68rem">🔔 同步弹窗</button>
+          </div>
+          <div class="pk-val" id="pkProtectStopPx" style="color:#c4b5fd">-- HKD</div>
+          <div class="pk-sub" id="pkProtectStopSub">浮盈锁利 / 破位风控锚点</div>
+        </div>
+        <div class="pos-kpi-card">
+          <div class="pk-label"><span>做1手T降本 / 首选买点补1手</span></div>
+          <div class="pk-val" id="pkT0ReduceVal" style="color:#38bdf8">-- HKD/股</div>
+          <div class="pk-sub" id="pkAddOneLotAvg">首选位补1手后均价 -- HKD</div>
+        </div>
+      </div>
+
+      <!-- Actionable Position Advice Banner -->
+      <div class="pos-advice-banner" id="posAdviceBanner">
+        <div style="font-weight:800;color:#f8fafc;margin-bottom:4px" id="posPrimaryActionTxt">
+          当前未录入持仓成本：系统默认以空仓建仓视角测算买卖点位。在右上角输入你的持仓成本价即可开启专属持仓盈亏与做T分析。
+        </div>
+        <ul id="posTacticalTipsList" style="margin:4px 0 0;padding-left:18px;font-size:0.78rem;color:#cbd5e1;display:grid;gap:3px"></ul>
       </div>
     </section>
 
@@ -1294,6 +1515,6 @@
     </div>
   </div>
 
-  <script src="hk1347.js?v=2.3"></script>
+  <script src="hk1347.js?v=2.4"></script>
 </body>
 </html>

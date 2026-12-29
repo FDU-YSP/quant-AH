@@ -22,11 +22,14 @@ from quant_ah.hk1347.models import (
     HK1347NewsItem,
     HK1347NewsRadarReport,
     HK1347PeerLinkage,
+    HK1347PositionAnalysis,
+    HK1347PositionConfig,
     HK1347PriceLevel,
     HK1347QuoteSnapshot,
     HK1347TechnicalMetrics,
 )
 from quant_ah.hk1347.news_radar import HK1347NewsRadar
+from quant_ah.hk1347.position_store import HK1347PositionStore
 from quant_ah.hk1347.provider import HK1347RealtimeProvider
 
 
@@ -53,12 +56,14 @@ class HK1347QuantEngine:
         market_provider: MarketDataProvider,
         news_provider: NewsAnnouncementProvider,
         prefer_live: bool = True,
+        position_store: HK1347PositionStore | None = None,
     ) -> None:
         self.settings = settings
         self.universe = universe
         self.rules = rules
         self.calendar = calendar
         self.news_provider = news_provider
+        self.position_store = position_store
         self.provider = HK1347RealtimeProvider(
             universe=universe,
             market_provider=market_provider,
@@ -91,11 +96,20 @@ class HK1347QuantEngine:
         as_of: datetime | None = None,
         force_refresh: bool = False,
         override_price: float | None = None,
+        cost_price: float | None = None,
+        shares: int | None = None,
     ) -> HK1347AnalysisResult:
         now = as_of or datetime.now()
         sec_h = self.universe.get(self.SYMBOL_H)
         sec_a = self.universe.get(self.SYMBOL_A)
         assert sec_h is not None and sec_a is not None
+
+        stored_pos = self.position_store.get() if self.position_store is not None else HK1347PositionConfig()
+        if cost_price is not None:
+            eff_cost = round(float(cost_price), 3) if cost_price > 0 else None
+        else:
+            eff_cost = stored_pos.cost_price
+        eff_shares = int(shares) if (shares is not None and shares > 0) else (stored_pos.shares or sec_h.lot_size)
 
         bundle = self.provider.fetch_live_bundle(now)
         hk_raw = dict(bundle["hk1347"])
@@ -289,6 +303,16 @@ class HK1347QuantEngine:
             has_veto=has_veto,
             news_reasons=news_reasons,
             as_of=now,
+            cost_price=eff_cost,
+            shares=eff_shares,
+        )
+        position_analysis = self._build_position_analysis(
+            sec_h=sec_h,
+            quote=quote_model,
+            tech=tech_metrics,
+            action_plan=action_plan,
+            cost_price=eff_cost,
+            shares=eff_shares,
         )
 
         # Build last 40 daily bars with EMA5/20/60 for dedicated K-line trend chart
@@ -318,6 +342,7 @@ class HK1347QuantEngine:
             quote=quote_model,
             technical=tech_metrics,
             action_plan=action_plan,
+            position=position_analysis,
             peer_linkage=peer_linkage,
             intraday_series=intraday_pts,
             daily_bars=daily_items,
@@ -337,6 +362,8 @@ class HK1347QuantEngine:
         has_veto: bool,
         news_reasons: list[str],
         as_of: datetime,
+        cost_price: float | None = None,
+        shares: int = 1000,
     ) -> HK1347ActionPlan:
         cur_px = quote.last
         vwap = quote.vwap
@@ -344,6 +371,7 @@ class HK1347QuantEngine:
         lot = quote.lot_size
         fee_pct = quote.round_trip_cost_pct
         atr = tech.effective_atr
+        has_pos = cost_price is not None and cost_price > 0
 
         # Intraday VWAP & semiconductor peer microstructure score
         intraday_score = 52.0
@@ -455,6 +483,81 @@ class HK1347QuantEngine:
             target2_raw = max(target1_raw + max(3 * tick, 0.95 * atr), min(snap.high_20d_prev, ema60_res))
             breakout_raw = max(cur_px + 2 * tick, min(quote.high, cur_px + 1.35 * atr) + tick)
 
+        # Dynamically adapt stance & buy/sell/stop anchors when user has an active cost basis
+        cost_rationale_line: str | None = None
+        cost_warning_line: str | None = None
+        profit_guard_raw: float | None = None
+
+        if has_pos and cost_price is not None:
+            gross_pnl_pct = ((cur_px - cost_price) / cost_price) * 100.0
+            net_pnl_pct = gross_pnl_pct - fee_pct
+            breakeven_px = r_px(cost_price * (1.0 + fee_pct / 100.0))
+
+            if net_pnl_pct >= 3.5:
+                # Profit cushion regime: lock in gains, raise trailing stop above breakeven
+                profit_guard_raw = min(
+                    cur_px - 2 * tick,
+                    max(breakeven_px + 2 * tick, cost_price + 0.42 * (cur_px - cost_price)),
+                )
+                stop_raw = max(stop_raw, min(breakeven_px, deep_buy_raw - 2 * tick))
+                if stance in ("SELL", "STRONG_SELL") or comp_score < 50.0:
+                    stance_cn = f"🟢 浮盈 {net_pnl_pct:+.1f}% · 建议分批止盈锁利"
+                elif net_pnl_pct >= 8.0 and tech.vwap_deviation_pct > 1.8:
+                    stance_cn = f"🎯 厚利 {net_pnl_pct:+.1f}% · 冲高兑现/上移保本线"
+                else:
+                    stance_cn = f"{stance_cn} · 浮盈 {net_pnl_pct:+.1f}% 护航"
+                cost_rationale_line = (
+                    f"持仓成本锚定：当前成本 {cost_price:.2f} HKD，扣费净浮盈 {net_pnl_pct:+.2f}%，"
+                    f"已将移动锁利保护线上移至 {r_px(profit_guard_raw):.2f} HKD，确保本笔交易不回吐为亏损"
+                )
+            elif net_pnl_pct >= -1.5:
+                # Near breakeven friction zone: ensure T+0 sell clears fees above cost; avoid tiny-spread averaging
+                if stance != "STRONG_SELL":
+                    min_cost_profit_sell = cost_price * (1.0 + (fee_pct + 0.85) / 100.0)
+                    if min_cost_profit_sell <= cur_px + 2.2 * atr:
+                        t0_sell_raw = max(t0_sell_raw, min_cost_profit_sell)
+                if cur_px <= cost_price * 1.01:
+                    ideal_buy_raw = min(ideal_buy_raw, cost_price * 0.982)
+                stance_cn = (
+                    f"🚨 逼近保本线破位 · 严控回撤"
+                    if stance == "STRONG_SELL"
+                    else f"⚖️ 成本线博弈 ({net_pnl_pct:+.1f}%) · 依托T+0高抛降本"
+                )
+                cost_rationale_line = (
+                    f"持仓成本锚定：成本 {cost_price:.2f} HKD（含税保本价 {breakeven_px:.2f} HKD），"
+                    f"T+0 卖点已上调至覆盖双边摩擦成本上方，加仓买点拉开至少 ~1.8% 安全间距"
+                )
+            elif net_pnl_pct >= -7.0:
+                # Light drawdown: widen add-on spacing below cost and align T1 with breakeven when reachable
+                ideal_buy_raw = min(ideal_buy_raw, cost_price * 0.975)
+                if cur_px < breakeven_px <= cur_px + 2.4 * atr:
+                    target1_raw = max(target1_raw, breakeven_px)
+                stance_cn = (
+                    f"🚨 浮亏 {net_pnl_pct:.1f}% 且走弱 · 反抽优先减亏"
+                    if stance in ("SELL", "STRONG_SELL")
+                    else f"🛠️ 轻度浮亏 {net_pnl_pct:.1f}% · T+0差价摊薄成本"
+                )
+                cost_rationale_line = (
+                    f"持仓成本锚定：成本 {cost_price:.2f} HKD（净浮亏 {net_pnl_pct:.2f}%，保本需反弹至 {breakeven_px:.2f} HKD），"
+                    f"建议依托日内冲高做T降本，未到强支撑区切勿过密补仓"
+                )
+            else:
+                # Deep drawdown: forbid shallow averaging down, prioritize rebound trim / reverse-T
+                ideal_buy_raw = min(ideal_buy_raw, cur_px - 0.85 * atr)
+                agg_buy_raw = min(agg_buy_raw, cur_px - 0.35 * atr)
+                stance_cn = (
+                    f"🚨 深套 {net_pnl_pct:.1f}% 破位预警 · 严禁补仓死扛"
+                    if stance in ("SELL", "STRONG_SELL")
+                    else f"⚠️ 深度浮亏 {net_pnl_pct:.1f}% · 仅限反抽倒T或黄金坑接回"
+                )
+                cost_rationale_line = (
+                    f"持仓成本锚定：成本 {cost_price:.2f} HKD（净浮亏 {net_pnl_pct:.2f}%，距保本价 {breakeven_px:.2f} HKD 较远），"
+                    f"优先采用「冲高先卖部分、回落接回」倒T法持续摊薄均价"
+                )
+                cost_warning_line = (
+                    f"深套风控纪律：当前较持仓成本回撤较大，在未放量站稳 EMA20({snap.ema_20:.2f}) 前严禁盲目重仓摊平。"
+                )
+
         ideal_buy = r_px(ideal_buy_raw)
         agg_buy = r_px(max(agg_buy_raw, ideal_buy + tick)) if agg_buy_raw >= ideal_buy else r_px(ideal_buy)
         if agg_buy > cur_px:
@@ -468,17 +571,43 @@ class HK1347QuantEngine:
         t0_sell = r_px(max(t0_sell_raw, cur_px if stance == "STRONG_SELL" else cur_px + 2 * tick))
         sell_t1 = r_px(max(target1_raw, t0_sell + 2 * tick))
         sell_t2 = r_px(max(target2_raw, sell_t1 + 3 * tick))
-        trailing_protect = r_px(max(stop_loss + tick, min(vwap - 0.25 * atr, cur_px - 0.65 * atr)))
+        base_trailing = max(stop_loss + tick, min(vwap - 0.25 * atr, cur_px - 0.65 * atr))
+        if profit_guard_raw is not None:
+            base_trailing = max(base_trailing, profit_guard_raw)
+        trailing_protect = r_px(min(max(cur_px - tick, stop_loss + tick), base_trailing))
 
         buy_low = ideal_buy if stance not in ("SELL", "STRONG_SELL") else deep_buy
         buy_high = agg_buy if stance not in ("SELL", "STRONG_SELL") else ideal_buy
 
-        upside_net = ((sell_t1 - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct
-        downside_net = ((ideal_buy - stop_loss) / max(ideal_buy, 0.01)) * 100.0 + fee_pct
+        ref_entry = cost_price if (has_pos and cost_price is not None) else ideal_buy
+        if has_pos and cost_price is not None:
+            upside_net = ((sell_t1 - cur_px) / max(cur_px, 0.01)) * 100.0 - fee_pct * 0.5
+            downside_net = ((cur_px - stop_loss) / max(cur_px, 0.01)) * 100.0 + fee_pct * 0.5
+        else:
+            upside_net = ((sell_t1 - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct
+            downside_net = ((ideal_buy - stop_loss) / max(ideal_buy, 0.01)) * 100.0 + fee_pct
         rr_ratio = round(float(np.clip(upside_net / max(downside_net, 0.25), 0.4, 6.0)), 2)
 
         def _diff_pct(p: float) -> float:
             return round(((p - cur_px) / max(cur_px, 0.01)) * 100.0, 2)
+
+        def _post_buy_avg(px: float) -> float | None:
+            if not has_pos or cost_price is None:
+                return None
+            eff_px = px * (1.0 + fee_pct * 0.5 / 100.0)
+            return round((cost_price * shares + eff_px * lot) / (shares + lot), 3)
+
+        def _buy_cost_note(px: float, base_note: str) -> str:
+            new_avg = _post_buy_avg(px)
+            if new_avg is None or cost_price is None:
+                return base_note
+            if px < cost_price * 0.995:
+                return f"{base_note}；在此加仓1手({lot}股)可将成本从 {cost_price:.2f} 摊薄至 {new_avg:.2f} HKD"
+            if px > cost_price * 1.005:
+                return f"{base_note}；注意该价高于持仓成本({cost_price:.2f})，加仓1手会将均价抬升至 {new_avg:.2f} HKD"
+            return f"{base_note}；贴近当前成本({cost_price:.2f})，仅宜做日内T+0滚动而不宜单纯扩仓"
+
+        sell_edge_label = "相对持仓成本净盈亏" if has_pos else "相对首选买点扣费净收益"
 
         buy_levels = [
             HK1347PriceLevel(
@@ -490,8 +619,13 @@ class HK1347QuantEngine:
                 diff_from_last_pct=_diff_pct(ideal_buy),
                 lot_amount_hkd=round(ideal_buy * lot, 2),
                 net_edge_after_fee_pct=round(((sell_t1 - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn="至第一止盈扣费净空间",
+                post_trade_avg_cost_hkd=_post_buy_avg(ideal_buy),
                 trigger_condition=f"盘中回踩至 {ideal_buy:.2f} HKD 附近（贴近日内VWAP {vwap:.2f} / ATR回撤支撑）且分时缩量止跌",
-                execution_note=f"建议分批挂单低吸，每手({lot}股)约需 {ideal_buy * lot:,.0f} HKD，忌追高市价扫货",
+                execution_note=_buy_cost_note(
+                    ideal_buy,
+                    f"建议分批挂单低吸，每手({lot}股)约需 {ideal_buy * lot:,.0f} HKD，忌追高市价扫货",
+                ),
             ),
             HK1347PriceLevel(
                 code="BUY_AGGRESSIVE",
@@ -502,8 +636,13 @@ class HK1347QuantEngine:
                 diff_from_last_pct=_diff_pct(agg_buy),
                 lot_amount_hkd=round(agg_buy * lot, 2),
                 net_edge_after_fee_pct=round(((sell_t1 - agg_buy) / max(agg_buy, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn="至第一止盈扣费净空间",
+                post_trade_avg_cost_hkd=_post_buy_avg(agg_buy),
                 trigger_condition=f"股价稳居均价线 {vwap:.2f} HKD 上方且科创板 688347.SH 同步走强时轻仓试错",
-                execution_note="仅适合底仓建立或港股 T+0 先买后卖日内波段，仓位控制在计划仓位的 30% 以内",
+                execution_note=_buy_cost_note(
+                    agg_buy,
+                    "仅适合底仓建立或港股 T+0 先买后卖日内波段，仓位控制在计划仓位的 30% 以内",
+                ),
             ),
             HK1347PriceLevel(
                 code="BUY_DEEP",
@@ -514,8 +653,13 @@ class HK1347QuantEngine:
                 diff_from_last_pct=_diff_pct(deep_buy),
                 lot_amount_hkd=round(deep_buy * lot, 2),
                 net_edge_after_fee_pct=round(((sell_t1 - deep_buy) / max(deep_buy, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn="至第一止盈扣费净空间",
+                post_trade_avg_cost_hkd=_post_buy_avg(deep_buy),
                 trigger_condition=f"受大盘或情绪拖累急跌触及 {deep_buy:.2f} HKD（近20日支撑 {snap.low_20d_prev:.2f} / EMA20 {snap.ema_20:.2f} 共振带）",
-                execution_note="安全边际极高，适合左侧预埋条件单接针，跌破止损位前具备极佳盈亏比",
+                execution_note=_buy_cost_note(
+                    deep_buy,
+                    "安全边际极高，适合左侧预埋条件单接针，跌破止损位前具备极佳盈亏比",
+                ),
             ),
             HK1347PriceLevel(
                 code="BUY_BREAKOUT",
@@ -526,8 +670,13 @@ class HK1347QuantEngine:
                 diff_from_last_pct=_diff_pct(breakout_buy),
                 lot_amount_hkd=round(breakout_buy * lot, 2),
                 net_edge_after_fee_pct=round(((sell_t2 - breakout_buy) / max(breakout_buy, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn="至第二止盈扣费净空间",
+                post_trade_avg_cost_hkd=_post_buy_avg(breakout_buy),
                 trigger_condition=f"带量突破 {breakout_buy:.2f} HKD（日内高点 {quote.high:.2f} / 箱体颈线）且量比 ≥ 1.25x（当前 {snap.vol_ratio_20d:.2f}x）",
-                execution_note="无量假突破切勿追高；必须满足成交额显著放大并站稳 15 分钟以上方可右侧加仓",
+                execution_note=_buy_cost_note(
+                    breakout_buy,
+                    "无量假突破切勿追高；必须满足成交额显著放大并站稳 15 分钟以上方可右侧加仓",
+                ),
             ),
         ]
 
@@ -540,9 +689,14 @@ class HK1347QuantEngine:
                 price_hkd=t0_sell,
                 diff_from_last_pct=_diff_pct(t0_sell),
                 lot_amount_hkd=round(t0_sell * lot, 2),
-                net_edge_after_fee_pct=round(((t0_sell - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct, 2),
+                net_edge_after_fee_pct=round(((t0_sell - ref_entry) / max(ref_entry, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn=sell_edge_label,
                 trigger_condition=f"日内脉冲拉升触及 {t0_sell:.2f} HKD 且分时偏离均价线 > 2.5% 或遇前高抛压",
-                execution_note=f"利用港股 T+0 回转机制锁利，已计入双边印花税及规费约 {fee_pct:.2f}%，高抛后可等回踩均价线接回",
+                execution_note=(
+                    f"相对持仓成本({cost_price:.2f})扣费净结果 {((t0_sell - cost_price) / cost_price * 100.0 - fee_pct):+.2f}%；高抛后回踩 {ideal_buy:.2f} 接回可降低持仓均价"
+                    if (has_pos and cost_price is not None)
+                    else f"利用港股 T+0 回转机制锁利，已计入双边印花税及规费约 {fee_pct:.2f}%，高抛后可等回踩均价线接回"
+                ),
             ),
             HK1347PriceLevel(
                 code="SELL_TARGET_1",
@@ -552,9 +706,14 @@ class HK1347QuantEngine:
                 price_hkd=sell_t1,
                 diff_from_last_pct=_diff_pct(sell_t1),
                 lot_amount_hkd=round(sell_t1 * lot, 2),
-                net_edge_after_fee_pct=round(((sell_t1 - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct, 2),
+                net_edge_after_fee_pct=round(((sell_t1 - ref_entry) / max(ref_entry, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn=sell_edge_label,
                 trigger_condition=f"波段上攻触及 {sell_t1:.2f} HKD（20日箱体上沿 {snap.high_20d_prev:.2f} / 1.4x ATR 目标区）",
-                execution_note="建议兑现一半仓位锁定净收益，剩余底仓将止损线上移至成本价上方博弈主升浪",
+                execution_note=(
+                    f"触达后相对持仓成本({cost_price:.2f})扣费净收益 {((sell_t1 - cost_price) / cost_price * 100.0 - fee_pct):+.2f}%，建议兑现一半仓位并将保护止损上移"
+                    if (has_pos and cost_price is not None)
+                    else "建议兑现一半仓位锁定净收益，剩余底仓将止损线上移至成本价上方博弈主升浪"
+                ),
             ),
             HK1347PriceLevel(
                 code="SELL_TARGET_2",
@@ -564,7 +723,8 @@ class HK1347QuantEngine:
                 price_hkd=sell_t2,
                 diff_from_last_pct=_diff_pct(sell_t2),
                 lot_amount_hkd=round(sell_t2 * lot, 2),
-                net_edge_after_fee_pct=round(((sell_t2 - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct, 2),
+                net_edge_after_fee_pct=round(((sell_t2 - ref_entry) / max(ref_entry, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn=sell_edge_label,
                 trigger_condition=f"半导体主线爆发、突破箱体后延伸至 {sell_t2:.2f} HKD（~2.6x ATR 情绪加速区 / RSI > 78）",
                 execution_note="短中线情绪高潮兑现区，逢高分批落袋为安，防范获利盘集中回吐",
             ),
@@ -576,13 +736,16 @@ class HK1347QuantEngine:
                 price_hkd=stop_loss,
                 diff_from_last_pct=_diff_pct(stop_loss),
                 lot_amount_hkd=round(stop_loss * lot, 2),
-                net_edge_after_fee_pct=round(((stop_loss - ideal_buy) / max(ideal_buy, 0.01)) * 100.0 - fee_pct, 2),
+                net_edge_after_fee_pct=round(((stop_loss - ref_entry) / max(ref_entry, 0.01)) * 100.0 - fee_pct, 2),
+                edge_ref_label_cn=sell_edge_label,
                 trigger_condition=f"有效跌破 {stop_loss:.2f} HKD 且 30 分钟内无法收回（日内移动保护参考 {trailing_protect:.2f} HKD）",
                 execution_note="港股无跌停板限制，一旦放量跌破硬止损位须无条件执行离场，绝不逆势死扛摊平",
             ),
         ]
 
         reasons: list[str] = []
+        if cost_rationale_line:
+            reasons.append(cost_rationale_line)
         if has_veto:
             reasons.extend(news_reasons)
         reasons.append(bias_cn)
@@ -598,6 +761,8 @@ class HK1347QuantEngine:
             f"港交所价位规则：当前股价档位最小变动单位为 {tick:.2f} HKD，每手 {lot} 股（1手约 {quote.lot_cost_hkd:,.0f} HKD）。",
             f"摩擦成本提示：港股双边印花税(0.1%×2) + 交易征费 + 佣金点差合计约 {fee_pct:.2f}%，日内 T+0 价差建议至少 > 1.2% 再执行。",
         ]
+        if cost_warning_line:
+            warnings.insert(0, cost_warning_line)
         if quote.amplitude_pct >= 6.0:
             warnings.append(
                 f"高波动预警：今日日内振幅达 {quote.amplitude_pct:.2f}%（{quote.low:.2f}~{quote.high:.2f} HKD），请严格分批挂限价单，切忌满仓追涨。"
@@ -630,4 +795,155 @@ class HK1347QuantEngine:
             sell_levels=sell_levels,
             rationale=reasons[:5],
             risk_warnings=warnings,
+        )
+
+    def _build_position_analysis(
+        self,
+        sec_h: SecurityInfo,
+        quote: HK1347QuoteSnapshot,
+        tech: HK1347TechnicalMetrics,
+        action_plan: HK1347ActionPlan,
+        cost_price: float | None,
+        shares: int = 1000,
+    ) -> HK1347PositionAnalysis:
+        lot = quote.lot_size
+        eff_shares = max(int(shares or lot), 1)
+        if cost_price is None or cost_price <= 0:
+            return HK1347PositionAnalysis(
+                has_position=False,
+                cost_price=None,
+                shares=eff_shares,
+                lots=round(eff_shares / lot, 2),
+                position_zone="FLAT",
+                position_zone_cn="空仓观望 · 未设置持仓成本",
+                primary_action_cn=(
+                    f"当前处于空仓视角：建议围绕首选低吸位 {action_plan.ideal_buy_price:.2f} HKD 分批建仓，"
+                    f"突破 {action_plan.breakout_buy_price:.2f} HKD 放量右侧跟进。"
+                ),
+                tactical_tips=[
+                    f"建仓后可在上方输入实际持仓成本价，系统将实时切换为「保本解套 / 移动锁利 / 做T摊薄」专属决策。",
+                    f"1手({lot:,}股)按现价约需 {quote.lot_cost_hkd:,.0f} HKD，双边印花税及规费约 {quote.round_trip_cost_pct:.2f}%。",
+                ],
+            )
+
+        r_px = lambda x: self.rules.round_security_price(sec_h, max(x, quote.tick_size))
+        cur_px = quote.last
+        fee_pct = quote.round_trip_cost_pct
+        cost_amt = round(cost_price * eff_shares, 2)
+        mkt_val = round(cur_px * eff_shares, 2)
+        gross_pnl_pct = round(((cur_px - cost_price) / cost_price) * 100.0, 2)
+        net_pnl_pct = round(gross_pnl_pct - fee_pct, 2)
+        net_pnl_hkd = round((cur_px - cost_price) * eff_shares - mkt_val * (fee_pct / 100.0), 2)
+        breakeven_px = r_px(cost_price * (1.0 + fee_pct / 100.0))
+        dist_be_pct = round(((breakeven_px - cur_px) / max(cur_px, 0.01)) * 100.0, 2)
+
+        t0_sell = action_plan.intraday_t0_sell_price
+        ideal_buy = action_plan.ideal_buy_price
+        deep_buy = action_plan.deep_value_buy_price
+        t0_gross_lot = (t0_sell - ideal_buy) * lot
+        t0_fee_lot = ((t0_sell + ideal_buy) * 0.5 * lot) * (fee_pct / 100.0)
+        t0_net_lot = round(max(0.0, t0_gross_lot - t0_fee_lot), 2)
+        t0_reduce_per_sh = round(t0_net_lot / max(eff_shares, lot), 3)
+        add_1lot_avg = round(
+            (cost_price * eff_shares + ideal_buy * (1.0 + fee_pct * 0.5 / 100.0) * lot) / (eff_shares + lot),
+            3,
+        )
+
+        if net_pnl_pct >= 3.5:
+            zone = "PROFIT_CUSHION"
+            zone_cn = f"💰 浮盈安全垫 ({net_pnl_pct:+.2f}%)"
+            protect_stop = r_px(
+                min(
+                    cur_px - quote.tick_size,
+                    max(
+                        breakeven_px + 2 * quote.tick_size,
+                        cost_price + 0.42 * (cur_px - cost_price),
+                        action_plan.trailing_protect_price,
+                    ),
+                )
+            )
+            if action_plan.stance in ("SELL", "STRONG_SELL"):
+                primary = (
+                    f"盘面转弱但持仓净赚 {net_pnl_pct:+.2f}%（{net_pnl_hkd:+,.0f} HKD）："
+                    f"建议现价或反抽 {t0_sell:.2f} HKD 先兑现至少 50% 仓位锁定利润，余仓严守 {protect_stop:.2f} HKD 锁利线。"
+                )
+            elif tech.vwap_deviation_pct > 2.0:
+                primary = (
+                    f"当前浮盈丰厚且分时高于均价线 +{tech.vwap_deviation_pct:.2f}%："
+                    f"可在 {t0_sell:.2f}~{action_plan.sell_target_1_price:.2f} HKD 分批高抛部分仓位，勿高位追涨摊高 {cost_price:.2f} 的低成本优势。"
+                )
+            else:
+                primary = (
+                    f"成本优势显著（净浮盈 {net_pnl_pct:+.2f}% / {net_pnl_hkd:+,.0f} HKD）："
+                    f"底仓拿稳博弈第一目标 {action_plan.sell_target_1_price:.2f} HKD，移动锁利止损上移至 {protect_stop:.2f} HKD。"
+                )
+            tips = [
+                f"保本锁利纪律：含税费保本价为 {breakeven_px:.2f} HKD，建议将盯盘止损弹窗设为 {protect_stop:.2f} HKD，绝不让盈利单变亏损。",
+                f"加仓评估：现价高于成本价，若在 {ideal_buy:.2f} HKD 加仓1手会将均价抬升至 {add_1lot_avg:.2f} HKD，仅宜做日内T+0快进快出。",
+                f"波段兑现：触及 {action_plan.sell_target_1_price:.2f} HKD 建议减半锁利，卖后可在上方录入成交自动下调剩余底仓成本。",
+            ]
+        elif net_pnl_pct >= -1.5:
+            zone = "NEAR_BREAKEVEN"
+            zone_cn = f"⚖️ 成本线博弈 ({net_pnl_pct:+.2f}%)"
+            protect_stop = action_plan.stop_loss_price
+            primary = (
+                f"现价紧贴持仓成本 {cost_price:.2f} HKD（含税保本价 {breakeven_px:.2f} HKD）："
+                f"冲高至 {t0_sell:.2f} HKD 可高抛做T锁利，回踩至 {ideal_buy:.2f} HKD 再接回拉开成本安全垫。"
+            )
+            tips = [
+                f"摩擦损耗提醒：港股双边税费约 {fee_pct:.2f}%，需站上 {breakeven_px:.2f} HKD 才算真正净盈利，避免在成本线 ±0.5% 内无效频繁换手。",
+                f"做T降本测算：若按 {t0_sell:.2f} 卖 → {ideal_buy:.2f} 接回完成 1手 T+0，扣费净赚约 {t0_net_lot:,.0f} HKD（持仓均价可降 ~{t0_reduce_per_sh:.2f} HKD/股）。",
+                f"风控底线：一旦有效跌破 {protect_stop:.2f} HKD 须果断止损，避免小幅摩擦演变为深套。",
+            ]
+        elif net_pnl_pct >= -7.0:
+            zone = "LIGHT_DRAWDOWN"
+            zone_cn = f"🛠️ 轻度浮亏 · 做T降本 ({net_pnl_pct:+.2f}%)"
+            protect_stop = action_plan.stop_loss_price
+            primary = (
+                f"当前净浮亏 {net_pnl_pct:.2f}%（{net_pnl_hkd:+,.0f} HKD），距含税保本价 {breakeven_px:.2f} HKD 需反弹 {dist_be_pct:+.2f}%："
+                f"优先利用港股 T+0 在 {ideal_buy:.2f} 低吸、反抽 {t0_sell:.2f} 高抛滚动摊薄成本。"
+            )
+            tips = [
+                f"补仓摊薄测算：切忌在成本价附近过早补仓；回踩 {ideal_buy:.2f} HKD 补1手可将均价从 {cost_price:.2f} 降至 {add_1lot_avg:.2f} HKD。",
+                f"日内做T收益：按 1手完成 {ideal_buy:.2f} 买 → {t0_sell:.2f} 卖（或先卖后买倒T），单次可摊薄均价约 {t0_reduce_per_sh:.2f} HKD/股。",
+                f"破位纪律：若放量跌破硬止损 {protect_stop:.2f} HKD，应先减仓规避主跌段而非逆势加仓。",
+            ]
+        else:
+            zone = "DEEP_DRAWDOWN"
+            zone_cn = f"🚨 深度浮亏风控 ({net_pnl_pct:+.2f}%)"
+            protect_stop = action_plan.stop_loss_price
+            add_deep_avg = round(
+                (cost_price * eff_shares + deep_buy * (1.0 + fee_pct * 0.5 / 100.0) * lot) / (eff_shares + lot),
+                3,
+            )
+            primary = (
+                f"当前较成本 {cost_price:.2f} HKD 净浮亏 {net_pnl_pct:.2f}%（需上涨 {dist_be_pct:+.2f}% 才到保本价 {breakeven_px:.2f} HKD）："
+                f"严禁在弱势阴跌中盲目重仓补平，优先趁反抽 {t0_sell:.2f} HKD 先卖部分、回落 {ideal_buy:.2f}/{deep_buy:.2f} 接回做「倒T」降本。"
+            )
+            tips = [
+                f"倒T降本优先：总仓位不变前提下，反抽 {t0_sell:.2f} HKD 卖出1手、回踩 {ideal_buy:.2f} HKD 买回，每次可削减成本约 {t0_reduce_per_sh:.2f} HKD/股。",
+                f"严苛补仓条件：仅当急跌触及强支撑黄金坑 {deep_buy:.2f} HKD 且分时放量止跌时才考虑补仓（补1手后新均价 {add_deep_avg:.2f} HKD）。",
+                f"底线保护：若连破 {protect_stop:.2f} HKD 强支撑且基本面/公告出现利空，须优先控制总仓位敞口。",
+            ]
+
+        return HK1347PositionAnalysis(
+            has_position=True,
+            cost_price=round(cost_price, 3),
+            shares=eff_shares,
+            lots=round(eff_shares / lot, 2),
+            cost_amount_hkd=cost_amt,
+            market_value_hkd=mkt_val,
+            gross_pnl_pct=gross_pnl_pct,
+            net_pnl_pct=net_pnl_pct,
+            net_pnl_hkd=net_pnl_hkd,
+            breakeven_price=breakeven_px,
+            dist_to_breakeven_pct=dist_be_pct,
+            protect_stop_price=protect_stop,
+            add_one_lot_ideal_avg_cost=add_1lot_avg,
+            t0_lot_net_profit_hkd=t0_net_lot,
+            t0_cost_reduction_per_share=t0_reduce_per_sh,
+            position_zone=zone,
+            position_zone_cn=zone_cn,
+            primary_action_cn=primary,
+            tactical_tips=tips,
         )

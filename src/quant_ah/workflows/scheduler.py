@@ -5,18 +5,20 @@ from pathlib import Path
 from apscheduler.schedulers.blocking import BlockingScheduler
 import pandas as pd
 
+from quant_ah.a_hype import AHypeScreenResult, AHypeWatchlistStore, AShareHypeScreener
 from quant_ah.analytics.sector_etf import FullMarketScanResult, FullMarketSectorAndETFScanner
 from quant_ah.backtest.engine import BacktestSummary, FeeAwareBacktester
 from quant_ah.core.calendar import TradingCalendar
 from quant_ah.core.config import AppSettings, load_settings
 from quant_ah.core.market_rules import MarketRuleEngine
 from quant_ah.core.models import DailyReviewReport, TradeSignal
+from quant_ah.data.cleanup import LocalDataCleaner
 from quant_ah.data.decision_store import DecisionAnalyticsStore
 from quant_ah.data.market_provider import MarketDataProvider
 from quant_ah.data.news_provider import NewsAnnouncementProvider
 from quant_ah.data.storage import MarketParquetStore, StateStore
 from quant_ah.data.universe import SecurityMaster
-from quant_ah.hk1347 import HK1347AnalysisResult, HK1347QuantEngine
+from quant_ah.hk1347 import HK1347AnalysisResult, HK1347PositionStore, HK1347QuantEngine
 from quant_ah.limit_up import (
     AdaptiveLimitUpStrategyManager,
     AdaptiveStrategyState,
@@ -88,6 +90,12 @@ class QuantWorkflowOrchestrator:
             prefer_live=prefer_live_data,
             universe_store=self.us_short_universe_store,
         )
+        hk1347_pos_path = (
+            (parquet_dir.parent / "hk1347_position.json")
+            if parquet_dir is not None
+            else ((db_path.parent / "hk1347_position.json") if db_path is not None else None)
+        )
+        self.hk1347_position_store = HK1347PositionStore(storage_path=hk1347_pos_path)
         self.hk1347_engine = HK1347QuantEngine(
             self.settings,
             self.universe,
@@ -96,6 +104,7 @@ class QuantWorkflowOrchestrator:
             self.market_provider,
             self.news_provider,
             prefer_live=prefer_live_data,
+            position_store=self.hk1347_position_store,
         )
         resolved_limit_up_dir = limit_up_dir or (
             (parquet_dir.parent / "limit_up") if parquet_dir is not None else None
@@ -115,6 +124,17 @@ class QuantWorkflowOrchestrator:
         self.limit_up_review_analyzer = LimitUpReviewAnalyzer(
             storage_dir=resolved_limit_up_dir,
         )
+        a_hype_watch_path = (
+            (parquet_dir.parent / "a_hype_watchlist.json")
+            if parquet_dir is not None
+            else ((db_path.parent / "a_hype_watchlist.json") if db_path is not None else None)
+        )
+        self.a_hype_watchlist_store = AHypeWatchlistStore(storage_path=a_hype_watch_path)
+        self.a_hype_screener = AShareHypeScreener(
+            prefer_live=prefer_live_data,
+            watchlist_store=self.a_hype_watchlist_store,
+            limit_up_dir=resolved_limit_up_dir,
+        )
         self.review_engine = PostMarketReviewEngine(
             self.settings,
             self.universe,
@@ -123,6 +143,13 @@ class QuantWorkflowOrchestrator:
             self.market_provider,
             self.news_provider,
             self.state_store,
+            reports_dir=reports_dir,
+        )
+        cleaner_data_dir = (
+            parquet_dir.parent if parquet_dir is not None else (db_path.parent if db_path is not None else None)
+        )
+        self.data_cleaner = LocalDataCleaner(
+            data_dir=cleaner_data_dir,
             reports_dir=reports_dir,
         )
         self.backtester = FeeAwareBacktester(self.settings, self.universe, self.rules)
@@ -235,17 +262,38 @@ class QuantWorkflowOrchestrator:
             as_of=as_of or datetime.now(),
         )
 
+    def run_a_hype_screen(
+        self,
+        force_refresh: bool = False,
+        min_turnover_yi: float = 3.0,
+        recent_zt_only: bool = True,
+        lookback_zt_days: int = 12,
+        as_of: datetime | None = None,
+    ) -> AHypeScreenResult:
+        """Screens A-share stocks with hype factors + large volume + recent limit-ups and generates buy plans."""
+        return self.a_hype_screener.screen(
+            as_of=as_of or datetime.now(),
+            force_refresh=force_refresh,
+            min_turnover_yi=min_turnover_yi,
+            recent_zt_only=recent_zt_only,
+            lookback_zt_days=lookback_zt_days,
+        )
+
     def run_hk1347_analysis(
         self,
         as_of: datetime | None = None,
         force_refresh: bool = False,
         override_price: float | None = None,
+        cost_price: float | None = None,
+        shares: int | None = None,
     ) -> HK1347AnalysisResult:
         """Runs dedicated real-time price & dynamic buy/sell level analysis exclusively for 01347.HK."""
         return self.hk1347_engine.analyze(
             as_of=as_of or datetime.now(),
             force_refresh=force_refresh,
             override_price=override_price,
+            cost_price=cost_price,
+            shares=shares,
         )
 
     def run_hk1347_news_radar(

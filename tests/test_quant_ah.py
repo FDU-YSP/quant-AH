@@ -1027,6 +1027,248 @@ def test_us_short_screener_engine_and_api(tmp_path: Path) -> None:
     assert "股票池清单管理" in r_uni_page.text
 
 
+def test_local_data_cleanup_preview_and_execute_by_date(tmp_path: Path) -> None:
+    """Verify date-based dry-run preview, atomic Parquet/SQLite/report cleanup, and protected files."""
+    import pandas as pd
+
+    data_root = tmp_path / "data"
+    rep_dir = tmp_path / "reports" / "daily"
+    (data_root / "limit_up" / "batches").mkdir(parents=True)
+    (data_root / "analytics").mkdir(parents=True)
+    (data_root / "parquet").mkdir(parents=True)
+    rep_dir.mkdir(parents=True)
+
+    # Seed old (2026-12-01) and newer (2026-12-20) files + protected config
+    old_rep = rep_dir / "2026-12-01_review.md"
+    new_rep = rep_dir / "2026-12-20_review.md"
+    old_rep.write_text("# old report", encoding="utf-8")
+    new_rep.write_text("# new report", encoding="utf-8")
+
+    old_lu = data_root / "limit_up" / "batches" / "2026-12-01_auto.json"
+    new_lu = data_root / "limit_up" / "batches" / "2026-12-20_auto.json"
+    old_lu.write_text("{}", encoding="utf-8")
+    new_lu.write_text("{}", encoding="utf-8")
+
+    protected_uni = data_root / "us_short_universe.json"
+    protected_uni.write_text('{"stocks":[]}', encoding="utf-8")
+
+    pq_file = data_root / "analytics" / "decision_snapshots.parquet"
+    pd.DataFrame(
+        [
+            {"trade_date": "2026-12-01", "symbol": "NVDA"},
+            {"trade_date": "2026-12-20", "symbol": "NVDA"},
+        ]
+    ).to_parquet(pq_file, index=False)
+
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=data_root / "state.db",
+        parquet_dir=data_root / "parquet",
+        reports_dir=rep_dir,
+    )
+    client = TestClient(create_app(orch))
+
+    r_ov = client.get("/api/storage/overview")
+    assert r_ov.status_code == 200
+    assert "data/us_short_universe.json" in r_ov.json()["protected_files"]
+
+    # 1. Dry-run preview matches old files/rows without deleting anything
+    r_prev = client.post(
+        "/api/storage/cleanup/preview",
+        json={"cutoff_date": "2026-12-10", "categories": ["reports", "limit_up_files", "analytics_parquet"]},
+    )
+    assert r_prev.status_code == 200
+    prev = r_prev.json()
+    assert prev["dry_run"] is True
+    assert prev["matched_file_count"] == 2
+    assert prev["matched_row_count"] == 1
+    assert old_rep.exists() and old_lu.exists()
+
+    # 2. Execute cleanup removes <= 2026-12-10 while preserving newer data and protected files
+    r_exec = client.post(
+        "/api/storage/cleanup/execute",
+        json={"cutoff_date": "2026-12-10", "categories": ["reports", "limit_up_files", "analytics_parquet"]},
+    )
+    assert r_exec.status_code == 200
+    ex = r_exec.json()
+    assert ex["deleted_file_count"] == 2
+    assert ex["deleted_row_count"] == 1
+    assert not old_rep.exists() and new_rep.exists()
+    assert not old_lu.exists() and new_lu.exists()
+    assert protected_uni.exists()
+    assert len(pd.read_parquet(pq_file)) == 1
+
+    r_page = client.get("/storage")
+    assert r_page.status_code == 200
+    assert "本地数据与历史报告清理中心" in r_page.text
+
+
+def test_hk1347_cost_basis_decision_and_position_api(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "hk1347_pos_state.db",
+        parquet_dir=tmp_path / "hk1347_pos_parquet",
+        reports_dir=tmp_path / "hk1347_pos_reports",
+        analytics_dir=tmp_path / "hk1347_pos_warehouse",
+    )
+    rules = MarketRuleEngine(load_settings())
+    sec_h = orch.universe.get("01347.HK")
+    assert sec_h is not None
+
+    client = TestClient(create_app(orch))
+
+    # 1. Default starts in FLAT (empty position) mode
+    r_flat = client.get("/api/hk1347?override_price=80.0")
+    assert r_flat.status_code == 200
+    flat_data = r_flat.json()
+    assert flat_data["position"]["has_position"] is False
+    assert flat_data["position"]["position_zone"] == "FLAT"
+
+    # 2. Save profitable holding (cost 72.0 HKD, 2000 shares vs live 80.0 HKD) -> PROFIT_CUSHION
+    r_set_profit = client.post(
+        "/api/hk1347/position",
+        json={"cost_price": 72.0, "shares": 2000, "override_price": 80.0},
+    )
+    assert r_set_profit.status_code == 200
+    prof_analysis = r_set_profit.json()["analysis"]
+    prof_pos = prof_analysis["position"]
+    prof_plan = prof_analysis["action_plan"]
+    assert prof_pos["has_position"] is True
+    assert prof_pos["position_zone"] == "PROFIT_CUSHION"
+    assert prof_pos["net_pnl_pct"] > 10.0
+    assert prof_pos["protect_stop_price"] >= prof_pos["breakeven_price"]
+    # Profit-cushion stop loss is raised above flat-mode stop loss to lock in profit
+    assert prof_plan["stop_loss_price"] > flat_data["action_plan"]["stop_loss_price"]
+    assert prof_plan["sell_levels"][0]["edge_ref_label_cn"] == "相对持仓成本净盈亏"
+    assert prof_plan["buy_levels"][0]["post_trade_avg_cost_hkd"] > 72.0
+
+    # HKEX tick & monotonic ladder invariants still hold under cost-aware adjustments
+    for px in [
+        prof_plan["ideal_buy_price"],
+        prof_plan["aggressive_buy_price"],
+        prof_plan["deep_value_buy_price"],
+        prof_plan["breakout_buy_price"],
+        prof_plan["intraday_t0_sell_price"],
+        prof_plan["sell_target_1_price"],
+        prof_plan["sell_target_2_price"],
+        prof_plan["stop_loss_price"],
+    ]:
+        assert abs(rules.round_security_price(sec_h, px) - px) < 1e-6
+    assert (
+        prof_plan["stop_loss_price"]
+        < prof_plan["deep_value_buy_price"]
+        < prof_plan["ideal_buy_price"]
+        <= prof_plan["aggressive_buy_price"]
+    )
+    assert (
+        prof_plan["intraday_t0_sell_price"]
+        < prof_plan["sell_target_1_price"]
+        < prof_plan["sell_target_2_price"]
+    )
+
+    # 3. Execute BUY add-on & SELL T+0 trades via /api/hk1347/position/trade -> cost updates dynamically
+    r_buy_more = client.post(
+        "/api/hk1347/position/trade",
+        json={"side": "BUY", "trade_price": 78.0, "trade_shares": 1000, "override_price": 80.0},
+    )
+    assert r_buy_more.status_code == 200
+    cfg_after_buy = r_buy_more.json()["config"]
+    assert cfg_after_buy["shares"] == 3000
+    assert 74.0 <= cfg_after_buy["cost_price"] <= 74.15
+
+    r_sell_t0 = client.post(
+        "/api/hk1347/position/trade",
+        json={"side": "SELL", "trade_price": 82.0, "trade_shares": 1000, "override_price": 80.0},
+    )
+    assert r_sell_t0.status_code == 200
+    cfg_after_sell = r_sell_t0.json()["config"]
+    assert cfg_after_sell["shares"] == 2000
+    # T+0 high sell reduces remaining per-share average cost below 74.0
+    assert cfg_after_sell["cost_price"] < cfg_after_buy["cost_price"]
+
+    # 4. High cost basis (cost 90.0 HKD vs live 80.0 HKD) -> DEEP_DRAWDOWN regime
+    r_deep = client.post(
+        "/api/hk1347/position",
+        json={"cost_price": 90.0, "shares": 2000, "override_price": 80.0},
+    )
+    assert r_deep.status_code == 200
+    deep_data = r_deep.json()["analysis"]
+    assert deep_data["position"]["position_zone"] == "DEEP_DRAWDOWN"
+    assert deep_data["position"]["net_pnl_pct"] < -10.0
+    assert deep_data["position"]["dist_to_breakeven_pct"] > 12.0
+    assert deep_data["action_plan"]["sell_levels"][0]["net_edge_after_fee_pct"] < 0
+
+    # 5. Clear position back to FLAT
+    r_del = client.delete("/api/hk1347/position")
+    assert r_del.status_code == 200
+    assert r_del.json()["analysis"]["position"]["has_position"] is False
+
+
+def test_a_hype_screener_volume_limitup_and_buy_price_api(tmp_path: Path) -> None:
+    orch = QuantWorkflowOrchestrator(
+        prefer_live_data=False,
+        db_path=tmp_path / "a_hype_state.db",
+        parquet_dir=tmp_path / "a_hype_parquet",
+        reports_dir=tmp_path / "a_hype_reports",
+        analytics_dir=tmp_path / "a_hype_warehouse",
+    )
+    client = TestClient(create_app(orch))
+
+    # 1. Screen recent limit-up + high-volume A-share hype candidates
+    r_screen = client.get("/api/a-hype?min_turnover_yi=3.0&recent_zt_only=true&lookback_zt_days=12")
+    assert r_screen.status_code == 200
+    body = r_screen.json()
+    assert body["overview"]["recent_zt_qualified_count"] >= 5
+    assert len(body["candidates"]) >= 5
+    assert len(body["mode_catalog"]) == 3
+    assert len(body["strategy_catalog"]) == 5
+    assert len(body["filter_catalog"]) >= 6
+
+    for cand in body["candidates"]:
+        assert cand["has_recent_zt"] is True
+        assert cand["zt_count_10d"] >= 1
+        assert max(cand["avg_turnover_5d_yi"], cand["today_turnover_yi"], cand["peak_turnover_10d_yi"] * 0.75) >= 3.0
+        # Monotonic CNY buy/stop/target price ladder invariants
+        assert 0 < cand["stop_loss_price"] < cand["deep_buy_price"] < cand["ideal_buy_price"] <= cand["current_price"]
+        assert cand["buy_zone_low"] <= cand["ideal_buy_price"] <= cand["buy_zone_high"]
+        assert cand["ideal_buy_price"] < cand["target_1_price"] < cand["target_2_price"]
+        assert cand["reward_risk_ratio"] > 0
+        assert cand["one_lot_cost_cny"] == round(cand["ideal_buy_price"] * cand["lot_size"], 2)
+        # Strategy remarks present on every candidate
+        assert cand["strategy_note_cn"]
+        assert cand["strategy_trigger_cn"]
+        assert cand["strategy_formula_cn"]
+        assert cand["strategy_taboo_cn"]
+
+    # 2. Custom watchlist add / verify pinned first / delete
+    r_add = client.post("/api/a-hype/watchlist", json={"symbol": "603986", "sector": "存储芯片"})
+    assert r_add.status_code == 200
+    assert r_add.json()["saved"]["symbol"] == "603986.SH"
+
+    r_after_add = client.get("/api/a-hype?min_turnover_yi=3.0&recent_zt_only=true")
+    assert r_after_add.status_code == 200
+    after_cands = r_after_add.json()["candidates"]
+    assert after_cands[0]["symbol"] == "603986.SH"
+    assert after_cands[0]["is_custom"] is True
+
+    # Storage overview protects data/a_hype_watchlist.json
+    r_ov = client.get("/api/storage/overview")
+    assert "data/a_hype_watchlist.json" in r_ov.json()["protected_files"]
+
+    r_del = client.delete("/api/a-hype/watchlist/603986.SH")
+    assert r_del.status_code == 200
+    assert r_del.json()["items"] == []
+
+    # 3. Standalone page route
+    r_page = client.get("/a-hype")
+    assert r_page.status_code == 200
+    assert "A股游资炒作因子" in r_page.text
+    assert "建议考虑买入价" in r_page.text
+
+
+
+
+
 
 
 

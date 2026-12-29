@@ -118,10 +118,19 @@ class HK1347RealtimeProvider:
             return "CLOSING_AUCTION", "港股收市竞价时段 (16:00-16:10 CAS)"
         return "CLOSED", "港股今日已收盘 · 展示收盘价与次日预案点位"
 
+    @staticmethod
+    def _http_get(url: str, *, headers: dict[str, str], timeout: float) -> httpx.Response:
+        """Calls httpx.get (preserving test monkeypatches) with trust_env=False fallback for IPv6 NO_PROXY."""
+        try:
+            return httpx.get(url, headers=headers, timeout=timeout)
+        except httpx.InvalidURL:
+            with httpx.Client(trust_env=False, timeout=timeout, headers=headers) as cli:
+                return cli.get(url)
+
     def _try_backup_ifzq_hk1347_parts(self, headers: dict[str, str]) -> list[str] | None:
         """Backup live quote channel via Tencent minute/query CDN when qt.gtimg.cn hiccups."""
         try:
-            r = httpx.get(
+            r = self._http_get(
                 "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=hk01347",
                 headers=headers,
                 timeout=4.5,
@@ -164,7 +173,7 @@ class HK1347RealtimeProvider:
         raw_map: dict[str, list[str]] = {}
         for _attempt in range(2):
             try:
-                resp = httpx.get(f"https://qt.gtimg.cn/q={query_codes}", headers=headers, timeout=5.0)
+                resp = self._http_get(f"https://qt.gtimg.cn/q={query_codes}", headers=headers, timeout=5.0)
                 if resp.status_code == 200 and "~" in resp.text:
                     for line in resp.text.strip().splitlines():
                         if "=" not in line or "~" not in line:
@@ -245,7 +254,7 @@ class HK1347RealtimeProvider:
                 "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
             }
             try:
-                resp = httpx.get(
+                resp = self._http_get(
                     "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=hk01347",
                     headers=headers,
                     timeout=5.5,
@@ -341,13 +350,19 @@ class HK1347RealtimeProvider:
                 "Referer": "https://gu.qq.com/",
                 "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
             }
-            with httpx.Client(timeout=8.0, headers=headers) as client:
-                df_h = self.market_provider._try_fetch_tencent_daily(
-                    sec_h, end_date, lookback_days, client=client
-                )
-                df_a = self.market_provider._try_fetch_tencent_daily(
-                    sec_a, end_date, lookback_days, client=client
-                )
+            df_h = None
+            df_a = None
+            try:
+                with httpx.Client(trust_env=False, timeout=8.0, headers=headers) as client:
+                    df_h = self.market_provider._try_fetch_tencent_daily(
+                        sec_h, end_date, lookback_days, client=client
+                    )
+                    df_a = self.market_provider._try_fetch_tencent_daily(
+                        sec_a, end_date, lookback_days, client=client
+                    )
+            except Exception:
+                df_h = None
+                df_a = None
             if df_h is not None and len(df_h) >= 30 and df_a is not None and len(df_a) >= 30:
                 self._daily_cache = (now_mono, df_h, df_a)
                 return (

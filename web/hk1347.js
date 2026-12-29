@@ -22,6 +22,7 @@
   let lastVerifiedLivePrice = null;
   const DEFAULT_DOC_TITLE = document.title;
   const ALERT_STORAGE_KEY = "quant_ah_hk1347_alert_cfg_v2";
+  const POSITION_STORAGE_KEY = "quant_ah_hk1347_position_v1";
   const COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes per alert slot to prevent 5s polling spam
   const SYNTHETIC_DATA_MODES = new Set([
     "OFFLINE_FALLBACK",
@@ -68,7 +69,32 @@
   }
 
   const alertState = loadAlertConfig();
+  const posState = loadLocalPosition();
   const slotLastFiredAt = { STOP: 0, SELL: 0, BUY: 0, BREAKOUT: 0 };
+
+  function loadLocalPosition() {
+    try {
+      const raw = localStorage.getItem(POSITION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          const cp = Number(parsed.cost_price);
+          const sh = parseInt(parsed.shares, 10);
+          return {
+            cost_price: Number.isFinite(cp) && cp > 0 ? Number(cp.toFixed(3)) : null,
+            shares: Number.isFinite(sh) && sh > 0 ? sh : 1000,
+          };
+        }
+      }
+    } catch (_) {}
+    return { cost_price: null, shares: 1000 };
+  }
+
+  function saveLocalPosition() {
+    try {
+      localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(posState));
+    } catch (_) {}
+  }
 
   function todayIsoStr() {
     const d = new Date();
@@ -773,6 +799,7 @@
           "港股双边印花税 + 规费合计约 0.28%，频繁超短线刷单需确保价差覆盖交易摩擦。",
         ],
       },
+      position: buildClientPositionFallback(last, feePct, idealBuy, deepBuy, t0Sell, sellT1, stopLoss),
       peer_linkage: {
         a_price_cny: aPx,
         a_pct_chg: aPct,
@@ -806,6 +833,207 @@
     };
   }
 
+  function buildClientPositionFallback(last, feePct, idealBuy, deepBuy, t0Sell, sellT1, stopLoss) {
+    const cp = posState.cost_price;
+    const shares = Math.max(parseInt(posState.shares, 10) || 1000, 100);
+    if (!cp || cp <= 0) {
+      return {
+        has_position: false,
+        cost_price: null,
+        shares,
+        lots: Number((shares / 1000).toFixed(2)),
+        position_zone: "FLAT",
+        position_zone_cn: "空仓观望 · 未设置持仓成本",
+        primary_action_cn: `当前处于空仓视角：建议围绕首选低吸位 ${idealBuy.toFixed(2)} HKD 分批建仓。`,
+        tactical_tips: [
+          "在上方输入你的实际持仓成本价后，系统将实时切换为「保本解套 / 移动锁利 / 做T摊薄」专属决策。",
+        ],
+      };
+    }
+    const grossPct = Number((((last - cp) / cp) * 100).toFixed(2));
+    const netPct = Number((grossPct - feePct).toFixed(2));
+    const mktVal = Number((last * shares).toFixed(2));
+    const costAmt = Number((cp * shares).toFixed(2));
+    const netHkd = Number(((last - cp) * shares - mktVal * (feePct / 100)).toFixed(2));
+    const bePx = roundHkTick(cp * (1 + feePct / 100));
+    const distBe = Number((((bePx - last) / Math.max(last, 0.01)) * 100).toFixed(2));
+    const t0NetLot = Math.max(0, (t0Sell - idealBuy) * 1000 - ((t0Sell + idealBuy) * 500 * feePct) / 100);
+    const t0Reduce = Number((t0NetLot / Math.max(shares, 1000)).toFixed(3));
+    const add1Avg = Number(((cp * shares + idealBuy * 1000 * (1 + feePct * 0.005)) / (shares + 1000)).toFixed(3));
+    const zone =
+      netPct >= 3.5
+        ? "PROFIT_CUSHION"
+        : netPct >= -1.5
+        ? "NEAR_BREAKEVEN"
+        : netPct >= -7.0
+        ? "LIGHT_DRAWDOWN"
+        : "DEEP_DRAWDOWN";
+    const zoneCn =
+      zone === "PROFIT_CUSHION"
+        ? `💰 浮盈安全垫 (${fmtSignedPct(netPct)})`
+        : zone === "NEAR_BREAKEVEN"
+        ? `⚖️ 成本线博弈 (${fmtSignedPct(netPct)})`
+        : zone === "LIGHT_DRAWDOWN"
+        ? `🛠️ 轻度浮亏 · 做T降本 (${fmtSignedPct(netPct)})`
+        : `🚨 深度浮亏风控 (${fmtSignedPct(netPct)})`;
+    const protectStop =
+      zone === "PROFIT_CUSHION"
+        ? roundHkTick(Math.min(last - getHkTickSize(last), Math.max(bePx, cp + 0.42 * (last - cp))))
+        : stopLoss;
+    const primary =
+      zone === "PROFIT_CUSHION"
+        ? `当前净浮盈 ${fmtSignedPct(netPct)}：建议在 ${t0Sell.toFixed(2)}~${sellT1.toFixed(2)} HKD 分批锁利，移动保护线上移至 ${protectStop.toFixed(2)} HKD。`
+        : zone === "NEAR_BREAKEVEN"
+        ? `现价紧贴成本 ${cp.toFixed(2)} HKD（含税保本价 ${bePx.toFixed(2)} HKD）：冲高 ${t0Sell.toFixed(2)} 高抛，回踩 ${idealBuy.toFixed(2)} 接回做T。`
+        : `当前净浮亏 ${fmtSignedPct(netPct)}（距保本价 ${bePx.toFixed(2)} 需反弹 ${fmtSignedPct(distBe)}）：建议依托 ${idealBuy.toFixed(2)}~${t0Sell.toFixed(2)} 区间做T摊薄均价。`;
+    return {
+      has_position: true,
+      cost_price: cp,
+      shares,
+      lots: Number((shares / 1000).toFixed(2)),
+      cost_amount_hkd: costAmt,
+      market_value_hkd: mktVal,
+      gross_pnl_pct: grossPct,
+      net_pnl_pct: netPct,
+      net_pnl_hkd: netHkd,
+      breakeven_price: bePx,
+      dist_to_breakeven_pct: distBe,
+      protect_stop_price: protectStop,
+      add_one_lot_ideal_avg_cost: add1Avg,
+      t0_lot_net_profit_hkd: Number(t0NetLot.toFixed(2)),
+      t0_cost_reduction_per_share: t0Reduce,
+      position_zone: zone,
+      position_zone_cn: zoneCn,
+      primary_action_cn: primary,
+      tactical_tips: [
+        `含税费保本价 ${bePx.toFixed(2)} HKD；回踩首选位 ${idealBuy.toFixed(2)} HKD 补1手后预估新均价 ${add1Avg.toFixed(2)} HKD。`,
+      ],
+    };
+  }
+
+  async function apiPositionRequest(path, method, bodyObj) {
+    const opts = {
+      method,
+      cache: "no-store",
+      headers: bodyObj ? { "Content-Type": "application/json" } : undefined,
+      body: bodyObj ? JSON.stringify(bodyObj) : undefined,
+    };
+    if (window.location.protocol !== "file:") {
+      try {
+        const r = await fetch(path, opts);
+        if (r.ok) return await r.json();
+        if (r.status === 400) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.detail || "持仓参数无效");
+        }
+      } catch (e) {
+        if (e && e.message && e.message.includes("无法")) throw e;
+      }
+    }
+    if (window.location.port !== "8688") {
+      const rLocal = await fetch(`http://127.0.0.1:8688${path}`, opts);
+      if (rLocal.ok) return await rLocal.json();
+      if (rLocal.status === 400) {
+        const err = await rLocal.json().catch(() => ({}));
+        throw new Error(err.detail || "持仓参数无效");
+      }
+    }
+    return null;
+  }
+
+  async function saveCostPosition(costPrice, shares, note = "") {
+    posState.cost_price = costPrice && costPrice > 0 ? Number(Number(costPrice).toFixed(3)) : null;
+    posState.shares = Math.max(parseInt(shares, 10) || 1000, 100);
+    saveLocalPosition();
+
+    try {
+      const resp = await apiPositionRequest("/api/hk1347/position", "POST", {
+        cost_price: posState.cost_price,
+        shares: posState.shares,
+        note,
+        override_price: activeOverridePrice,
+      });
+      if (resp && resp.analysis) {
+        latestPayload = resp.analysis;
+        renderAll(resp.analysis);
+        flashPanels();
+        const noteEl = document.getElementById("posUpdatedNote");
+        if (noteEl) {
+          noteEl.textContent = posState.cost_price
+            ? `✅ 已按成本价 ${posState.cost_price.toFixed(2)} HKD (${posState.shares.toLocaleString()}股) 实时重算建议`
+            : "✅ 已切换回空仓观望分析视角";
+          noteEl.style.color = "#38bdf8";
+        }
+        return;
+      }
+    } catch (_) {}
+    await refreshHk1347(false);
+  }
+
+  async function applyTradeAndRecalc(side, tradePrice, tradeShares) {
+    try {
+      const resp = await apiPositionRequest("/api/hk1347/position/trade", "POST", {
+        side,
+        trade_price: tradePrice,
+        trade_shares: tradeShares,
+        override_price: activeOverridePrice,
+      });
+      if (resp && resp.config && resp.analysis) {
+        posState.cost_price = resp.config.cost_price;
+        posState.shares = resp.config.shares || 1000;
+        saveLocalPosition();
+        const cpEl = document.getElementById("costPriceInput");
+        const shEl = document.getElementById("costSharesInput");
+        if (cpEl) cpEl.value = posState.cost_price ? posState.cost_price.toFixed(2) : "";
+        if (shEl) shEl.value = String(posState.shares);
+        latestPayload = resp.analysis;
+        renderAll(resp.analysis);
+        flashPanels();
+        const noteEl = document.getElementById("posUpdatedNote");
+        if (noteEl && resp.config.note) {
+          noteEl.textContent = `✅ ${resp.config.note}`;
+          noteEl.style.color = "#fde68a";
+        }
+        return;
+      }
+    } catch (err) {
+      const noteEl = document.getElementById("posUpdatedNote");
+      if (noteEl) {
+        noteEl.textContent = `⚠️ ${err.message || "无法重算持仓成本"}`;
+        noteEl.style.color = "#fda4af";
+      }
+      return;
+    }
+
+    // Offline client fallback calculation
+    const feeMult = side === "BUY" ? 1.0014 : 0.9986;
+    if (side === "BUY") {
+      if (!posState.cost_price || posState.cost_price <= 0) {
+        posState.cost_price = Number((tradePrice * feeMult).toFixed(3));
+        posState.shares = tradeShares;
+      } else {
+        const totalSh = posState.shares + tradeShares;
+        posState.cost_price = Number(
+          ((posState.cost_price * posState.shares + tradePrice * feeMult * tradeShares) / totalSh).toFixed(3)
+        );
+        posState.shares = totalSh;
+      }
+    } else {
+      if (!posState.cost_price) return;
+      const rem = posState.shares - tradeShares;
+      if (rem <= 0) {
+        posState.cost_price = null;
+        posState.shares = 1000;
+      } else {
+        const remCost = posState.cost_price * posState.shares - tradePrice * feeMult * tradeShares;
+        posState.cost_price = Number(Math.max(0.01, remCost / rem).toFixed(3));
+        posState.shares = rem;
+      }
+    }
+    saveLocalPosition();
+    await refreshHk1347(false);
+  }
+
   async function refreshHk1347(forcePost = false) {
     if (isFetching) return;
     isFetching = true;
@@ -815,8 +1043,10 @@
     btn.disabled = true;
     btnTxt.textContent = "正在拉取港股实时价并重算点位...";
 
-    const sep = activeOverridePrice ? `?override_price=${encodeURIComponent(activeOverridePrice)}&_=${Date.now()}` : `?_=${Date.now()}`;
-    const relPath = `${forcePost ? "/api/hk1347/refresh" : "/api/hk1347"}${sep}`;
+    const qParams = new URLSearchParams();
+    if (activeOverridePrice) qParams.set("override_price", String(activeOverridePrice));
+    qParams.set("_", String(Date.now()));
+    const relPath = `${forcePost ? "/api/hk1347/refresh" : "/api/hk1347"}?${qParams.toString()}`;
     let data = null;
 
     // 1) Try same-origin FastAPI endpoint (when served on :8688)
@@ -877,7 +1107,7 @@
   }
 
   function flashPanels() {
-    ["quotePanel", "actionHeroPanel"].forEach((id) => {
+    ["quotePanel", "actionHeroPanel", "positionCostPanel"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.add("flash-update");
@@ -885,11 +1115,92 @@
     });
   }
 
+  function renderPositionPanel(pos, q) {
+    const panel = document.getElementById("positionCostPanel");
+    if (!panel || !pos) return;
+
+    const cpInput = document.getElementById("costPriceInput");
+    const shInput = document.getElementById("costSharesInput");
+    const zoneBadge = document.getElementById("posZoneBadge");
+    const kpiStrip = document.getElementById("posKpiStrip");
+    const primaryEl = document.getElementById("posPrimaryActionTxt");
+    const tipsEl = document.getElementById("posTacticalTipsList");
+
+    if (pos.has_position && pos.cost_price > 0) {
+      posState.cost_price = pos.cost_price;
+      posState.shares = pos.shares || 1000;
+      saveLocalPosition();
+
+      if (cpInput && document.activeElement !== cpInput) {
+        cpInput.value = Number(pos.cost_price).toFixed(2);
+      }
+      if (shInput && document.activeElement !== shInput) {
+        shInput.value = String(pos.shares || 1000);
+      }
+
+      const isProfit = Number(pos.net_pnl_pct) >= 0;
+      panel.className = `pos-cost-panel ${isProfit ? "zone-profit" : "zone-loss"}`;
+      if (zoneBadge) {
+        zoneBadge.textContent = pos.position_zone_cn || "持仓实时监控";
+        zoneBadge.className = isProfit ? "pill rose" : "pill emerald";
+        zoneBadge.style.color = isProfit ? "#fda4af" : "#6ee7b7";
+      }
+      if (kpiStrip) kpiStrip.style.display = "grid";
+
+      const pnlColor = isProfit ? "#fb7185" : "#34d399";
+      document.getElementById("pkCostVal").textContent = `${fmtNum(pos.cost_price, 2)} HKD`;
+      document.getElementById("pkPositionSub").textContent =
+        `${Number(pos.shares).toLocaleString()} 股 (${fmtNum(pos.lots, 1)}手) · 市值 ${Math.round(pos.market_value_hkd).toLocaleString()}`;
+
+      const pnlPctEl = document.getElementById("pkNetPnlPct");
+      pnlPctEl.textContent = fmtSignedPct(pos.net_pnl_pct);
+      pnlPctEl.style.color = pnlColor;
+
+      const pnlHkdEl = document.getElementById("pkNetPnlHkd");
+      const hkdSign = Number(pos.net_pnl_hkd) >= 0 ? "+" : "";
+      pnlHkdEl.textContent = `${hkdSign}${Math.round(pos.net_pnl_hkd).toLocaleString()} HKD (毛 ${fmtSignedPct(pos.gross_pnl_pct)})`;
+      pnlHkdEl.style.color = pnlColor;
+
+      document.getElementById("pkBreakevenPx").textContent = `${fmtNum(pos.breakeven_price, 2)} HKD`;
+      document.getElementById("pkBreakevenDist").textContent =
+        Number(pos.dist_to_breakeven_pct) > 0
+          ? `距回本需涨 +${fmtNum(pos.dist_to_breakeven_pct, 2)}%`
+          : `高于保本线 ${fmtNum(Math.abs(pos.dist_to_breakeven_pct), 2)}%`;
+
+      document.getElementById("pkProtectStopPx").textContent = `${fmtNum(pos.protect_stop_price, 2)} HKD`;
+      document.getElementById("pkProtectStopSub").textContent =
+        pos.position_zone === "PROFIT_CUSHION" ? "已上移锁利（绝不盈转亏）" : "破位风控纪律止损线";
+
+      document.getElementById("pkT0ReduceVal").textContent =
+        `降 ~${fmtNum(pos.t0_cost_reduction_per_share, 2)} HKD/股`;
+      document.getElementById("pkAddOneLotAvg").textContent =
+        `首选位补1手均价 → ${fmtNum(pos.add_one_lot_ideal_avg_cost, 2)} HKD`;
+    } else {
+      posState.cost_price = null;
+      saveLocalPosition();
+      if (cpInput && document.activeElement !== cpInput) cpInput.value = "";
+      if (shInput && document.activeElement !== shInput) shInput.value = String(pos.shares || 1000);
+      panel.className = "pos-cost-panel";
+      if (zoneBadge) {
+        zoneBadge.textContent = "空仓观望 · 未设成本";
+        zoneBadge.className = "pill";
+        zoneBadge.style.color = "";
+      }
+      if (kpiStrip) kpiStrip.style.display = "none";
+    }
+
+    if (primaryEl) primaryEl.textContent = pos.primary_action_cn || "";
+    if (tipsEl) {
+      tipsEl.innerHTML = (pos.tactical_tips || []).map((t) => `<li>${escHtml(t)}</li>`).join("");
+    }
+  }
+
   function renderAll(data) {
     const q = data.quote;
     const t = data.technical;
     const ap = data.action_plan;
     const pl = data.peer_linkage;
+    renderPositionPanel(data.position, q);
 
     // Source badge
     const badge = document.getElementById("hkSourceBadge");
@@ -1074,7 +1385,12 @@
         const isBrk = lv.code === "BUY_BREAKOUT";
         const cardCls = isStop ? "stop-lv" : side === "buy" ? "buy-lv" : "sell-lv";
         const priceColor = isStop ? "#c4b5fd" : side === "buy" ? "#fb7185" : "#34d399";
-        const edgeLabel = side === "buy" ? "至第一止盈扣费净空间" : "相对首选买点扣费净收益";
+        const edgeLabel =
+          lv.edge_ref_label_cn || (side === "buy" ? "至第一止盈扣费净空间" : "相对首选买点扣费净收益");
+        const postAvgSpan =
+          lv.post_trade_avg_cost_hkd && lv.post_trade_avg_cost_hkd > 0
+            ? `<span>+1手后均价: <strong style="color:#38bdf8">${fmtNum(lv.post_trade_avg_cost_hkd, 2)} HKD</strong></span>`
+            : "";
         const slotType = isStop ? "stop" : isBrk ? "breakout" : side === "buy" ? "buy" : "sell";
         const reached =
           curPx !== null &&
@@ -1101,6 +1417,7 @@
               <span>距实时现价: <strong style="color:#f8fafc">${fmtSignedPct(lv.diff_from_last_pct)}</strong></span>
               <span>1手(1,000股): <strong style="color:#f8fafc">${Number(lv.lot_amount_hkd).toLocaleString()} HKD</strong></span>
               <span>${edgeLabel}: <strong style="color:${lv.net_edge_after_fee_pct >= 0 ? "#fb7185" : "#34d399"}">${fmtSignedPct(lv.net_edge_after_fee_pct)}</strong></span>
+              ${postAvgSpan}
             </div>
             <div class="lv-cond">🎯 <strong>触发条件：</strong>${lv.trigger_condition}</div>
             <div class="lv-note">💡 <strong>执行细节：</strong>${lv.execution_note}</div>
@@ -1145,7 +1462,14 @@
     const vwaps = series.map((p) => p.vwap);
     const buyLineVal = alertState.buy > 0 ? alertState.buy : plan.ideal_buy_price;
     const sellLineVal = alertState.sell > 0 ? alertState.sell : plan.intraday_t0_sell_price;
+    const activeCostPx =
+      latestPayload && latestPayload.position && latestPayload.position.has_position
+        ? Number(latestPayload.position.cost_price)
+        : 0;
     const refLevels = [buyLineVal, sellLineVal, quote.prev_close].filter((v) => v > 0);
+    if (activeCostPx > 0 && activeCostPx >= quote.last * 0.85 && activeCostPx <= quote.last * 1.15) {
+      refLevels.push(activeCostPx);
+    }
     const allVals = prices.concat(vwaps, refLevels);
     let minY = Math.min(...allVals);
     let maxY = Math.max(...allVals);
@@ -1189,6 +1513,9 @@
     drawRefLine(quote.prev_close, "rgba(148, 163, 184, 0.65)", "昨收");
     drawRefLine(buyLineVal, "#fb7185", "买弹窗");
     drawRefLine(sellLineVal, "#34d399", "卖弹窗");
+    if (activeCostPx > 0) {
+      drawRefLine(activeCostPx, "#e879f9", "成本");
+    }
 
     // Area fill under intraday price
     const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
@@ -1324,6 +1651,28 @@
     drawEma("ema5", "#38bdf8");
     drawEma("ema20", "#f59e0b");
     drawEma("ema60", "#a78bfa");
+
+    // Draw holding cost line on 40D K-line if within chart range
+    const klineCostPx =
+      latestPayload && latestPayload.position && latestPayload.position.has_position
+        ? Number(latestPayload.position.cost_price)
+        : 0;
+    if (klineCostPx >= minP && klineCostPx <= maxP) {
+      const cy = yOf(klineCostPx);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#e879f9";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, cy);
+      ctx.lineTo(pad.left + plotW, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#e879f9";
+      ctx.font = "700 10px JetBrains Mono, monospace";
+      ctx.fillText(`成本 ${klineCostPx.toFixed(2)}`, pad.left + 6, Math.max(pad.top + 12, cy - 4));
+      ctx.restore();
+    }
 
     // Date ticks
     ctx.fillStyle = "#94a3b8";
@@ -1945,6 +2294,105 @@
       document.getElementById("overridePriceInput").value = "";
       refreshHk1347(true);
     });
+
+    // Position cost-basis controls & trade fill cost calculator
+    const btnSaveCost = document.getElementById("btnSaveCostPrice");
+    if (btnSaveCost) {
+      btnSaveCost.addEventListener("click", () => {
+        const cpVal = parseFloat(document.getElementById("costPriceInput").value);
+        const shVal = parseInt(document.getElementById("costSharesInput").value, 10) || 1000;
+        if (!Number.isFinite(cpVal) || cpVal <= 0) {
+          const noteEl = document.getElementById("posUpdatedNote");
+          if (noteEl) {
+            noteEl.textContent = "⚠️ 请输入有效的港币成本价（例如 78.50），或点击「清空(空仓)」";
+            noteEl.style.color = "#fda4af";
+          }
+          return;
+        }
+        saveCostPosition(cpVal, shVal, "手动更新持仓成本");
+      });
+    }
+
+    ["costPriceInput", "costSharesInput"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && btnSaveCost) btnSaveCost.click();
+        });
+      }
+    });
+
+    const btnClearCost = document.getElementById("btnClearCostPrice");
+    if (btnClearCost) {
+      btnClearCost.addEventListener("click", () => {
+        const cpEl = document.getElementById("costPriceInput");
+        if (cpEl) cpEl.value = "";
+        saveCostPosition(null, 1000, "");
+      });
+    }
+
+    const btnToggleTrade = document.getElementById("btnToggleTradeCalc");
+    if (btnToggleTrade) {
+      btnToggleTrade.addEventListener("click", () => {
+        const drawer = document.getElementById("tradeCalcDrawer");
+        if (!drawer) return;
+        const open = drawer.classList.toggle("open");
+        if (open) {
+          const pxEl = document.getElementById("tradeExecPriceInput");
+          if (pxEl && !pxEl.value && latestPayload && latestPayload.quote) {
+            pxEl.value = Number(latestPayload.quote.last).toFixed(2);
+          }
+        }
+      });
+    }
+
+    const btnFillLivePx = document.getElementById("btnFillLivePxToTrade");
+    if (btnFillLivePx) {
+      btnFillLivePx.addEventListener("click", () => {
+        const pxEl = document.getElementById("tradeExecPriceInput");
+        if (pxEl && latestPayload && latestPayload.quote) {
+          pxEl.value = Number(latestPayload.quote.last).toFixed(2);
+        }
+      });
+    }
+
+    const btnApplyTrade = document.getElementById("btnApplyTradeCalc");
+    if (btnApplyTrade) {
+      btnApplyTrade.addEventListener("click", () => {
+        const side = document.getElementById("tradeSideSelect").value || "BUY";
+        const px = parseFloat(document.getElementById("tradeExecPriceInput").value);
+        const sh = parseInt(document.getElementById("tradeExecSharesInput").value, 10) || 1000;
+        if (!Number.isFinite(px) || px <= 0 || sh <= 0) {
+          const noteEl = document.getElementById("posUpdatedNote");
+          if (noteEl) {
+            noteEl.textContent = "⚠️ 请输入有效的成交均价与成交股数（如 1000 股）";
+            noteEl.style.color = "#fda4af";
+          }
+          return;
+        }
+        applyTradeAndRecalc(side, px, sh);
+      });
+    }
+
+    const btnPinProtect = document.getElementById("btnPinProtectStop");
+    if (btnPinProtect) {
+      btnPinProtect.addEventListener("click", () => {
+        if (latestPayload && latestPayload.position && latestPayload.position.protect_stop_price > 0) {
+          const px = roundHkTick(latestPayload.position.protect_stop_price);
+          alertState.stop = px;
+          alertState.enabled = true;
+          slotLastFiredAt.STOP = 0;
+          saveAlertConfig();
+          syncAlertControlUI();
+          const logEl = document.getElementById("lastAlertLogTxt");
+          if (logEl) {
+            logEl.textContent = `已将保护止损线 ${px.toFixed(2)} HKD 设为自动弹窗监控`;
+            logEl.style.color = "#c4b5fd";
+          }
+          drawIntradayChart(latestPayload.intraday_series || [], latestPayload.quote, latestPayload.action_plan);
+        }
+      });
+    }
 
     window.addEventListener("resize", () => {
       if (latestPayload) {

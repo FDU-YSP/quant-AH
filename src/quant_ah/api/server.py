@@ -22,6 +22,32 @@ class USShortUniverseItemPayload(BaseModel):
     tencent_kline_code: str = ""
 
 
+class StorageCleanupPayload(BaseModel):
+    cutoff_date: date
+    categories: list[str] = []
+
+
+class HK1347PositionPayload(BaseModel):
+    cost_price: float | None = None
+    shares: int = 1000
+    note: str = ""
+    override_price: float | None = None
+
+
+class HK1347TradePayload(BaseModel):
+    side: str = "BUY"
+    trade_price: float
+    trade_shares: int = 1000
+    override_price: float | None = None
+
+
+class AHypeWatchPayload(BaseModel):
+    symbol: str
+    name: str = ""
+    sector: str = "自选重点题材"
+    hype_tag: str = "自选跟踪"
+
+
 def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI:
     orch = orchestrator or QuantWorkflowOrchestrator(settings=load_settings(), prefer_live_data=True)
     app = FastAPI(
@@ -372,14 +398,83 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
         return res.model_dump(mode="json")
 
     @app.get("/api/hk1347")
-    def get_hk1347(override_price: float | None = None) -> dict:
-        res = orch.run_hk1347_analysis(force_refresh=False, override_price=override_price)
+    def get_hk1347(
+        override_price: float | None = None,
+        cost_price: float | None = None,
+        shares: int | None = None,
+    ) -> dict:
+        res = orch.run_hk1347_analysis(
+            force_refresh=False,
+            override_price=override_price,
+            cost_price=cost_price,
+            shares=shares,
+        )
         return res.model_dump(mode="json")
 
     @app.post("/api/hk1347/refresh")
-    def refresh_hk1347(override_price: float | None = None) -> dict:
-        res = orch.run_hk1347_analysis(force_refresh=True, override_price=override_price)
+    def refresh_hk1347(
+        override_price: float | None = None,
+        cost_price: float | None = None,
+        shares: int | None = None,
+    ) -> dict:
+        res = orch.run_hk1347_analysis(
+            force_refresh=True,
+            override_price=override_price,
+            cost_price=cost_price,
+            shares=shares,
+        )
         return res.model_dump(mode="json")
+
+    @app.get("/api/hk1347/position")
+    def get_hk1347_position() -> dict:
+        return orch.hk1347_position_store.get().model_dump(mode="json")
+
+    @app.post("/api/hk1347/position")
+    def update_hk1347_position(payload: HK1347PositionPayload) -> dict:
+        cfg = orch.hk1347_position_store.update(
+            cost_price=payload.cost_price,
+            shares=payload.shares,
+            note=payload.note,
+        )
+        res = orch.run_hk1347_analysis(
+            force_refresh=False,
+            override_price=payload.override_price,
+        )
+        return {
+            "config": cfg.model_dump(mode="json"),
+            "analysis": res.model_dump(mode="json"),
+        }
+
+    @app.post("/api/hk1347/position/trade")
+    def apply_hk1347_trade(payload: HK1347TradePayload) -> dict:
+        try:
+            cfg = orch.hk1347_position_store.apply_trade(
+                side=payload.side,
+                trade_price=payload.trade_price,
+                trade_shares=payload.trade_shares,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        res = orch.run_hk1347_analysis(
+            force_refresh=False,
+            override_price=payload.override_price,
+        )
+        return {
+            "config": cfg.model_dump(mode="json"),
+            "analysis": res.model_dump(mode="json"),
+        }
+
+    @app.delete("/api/hk1347/position")
+    def clear_hk1347_position(override_price: float | None = None) -> dict:
+        cfg = orch.hk1347_position_store.clear()
+        res = orch.run_hk1347_analysis(
+            force_refresh=False,
+            override_price=override_price,
+        )
+        return {
+            "config": cfg.model_dump(mode="json"),
+            "analysis": res.model_dump(mode="json"),
+        }
 
     @app.get("/api/hk1347/news")
     def get_hk1347_news() -> dict:
@@ -539,6 +634,27 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
             headers={"Content-Disposition": f'attachment; filename="{fname}"'},
         )
 
+    @app.get("/api/storage/overview")
+    def get_storage_overview() -> dict:
+        return orch.data_cleaner.get_storage_overview().model_dump(mode="json")
+
+    @app.post("/api/storage/cleanup/preview")
+    def preview_storage_cleanup(payload: StorageCleanupPayload) -> dict:
+        return orch.data_cleaner.run_cleanup(
+            cutoff_date=payload.cutoff_date,
+            categories=payload.categories or None,
+            dry_run=True,
+        ).model_dump(mode="json")
+
+    @app.post("/api/storage/cleanup/execute")
+    def execute_storage_cleanup(payload: StorageCleanupPayload) -> dict:
+        res = orch.data_cleaner.run_cleanup(
+            cutoff_date=payload.cutoff_date,
+            categories=payload.categories or None,
+            dry_run=False,
+        )
+        return res.model_dump(mode="json")
+
     @app.get("/api/signals")
     def list_signals() -> list[dict]:
         return [s.model_dump(mode="json") for s in orch.state_store.get_recent_signals(limit=30)]
@@ -547,9 +663,77 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
     def list_positions() -> list[dict]:
         return [p.model_dump(mode="json") for p in orch.state_store.get_open_shadow_positions()]
 
+    @app.get("/api/a-hype")
+    def get_a_hype_screen(
+        min_turnover_yi: float = 3.0,
+        recent_zt_only: bool = True,
+        lookback_zt_days: int = 12,
+    ) -> dict:
+        res = orch.run_a_hype_screen(
+            force_refresh=False,
+            min_turnover_yi=min_turnover_yi,
+            recent_zt_only=recent_zt_only,
+            lookback_zt_days=lookback_zt_days,
+        )
+        return res.model_dump(mode="json")
+
+    @app.post("/api/a-hype/refresh")
+    def refresh_a_hype_screen(
+        min_turnover_yi: float = 3.0,
+        recent_zt_only: bool = True,
+        lookback_zt_days: int = 12,
+    ) -> dict:
+        res = orch.run_a_hype_screen(
+            force_refresh=True,
+            min_turnover_yi=min_turnover_yi,
+            recent_zt_only=recent_zt_only,
+            lookback_zt_days=lookback_zt_days,
+        )
+        return res.model_dump(mode="json")
+
+    @app.get("/api/a-hype/watchlist")
+    def get_a_hype_watchlist() -> dict:
+        items = orch.a_hype_watchlist_store.list_items()
+        return {
+            "count": len(items),
+            "items": [it.model_dump(mode="json") for it in items],
+        }
+
+    @app.post("/api/a-hype/watchlist")
+    def add_a_hype_watchlist(payload: AHypeWatchPayload) -> dict:
+        try:
+            item = orch.a_hype_watchlist_store.add_symbol(
+                raw_symbol=payload.symbol,
+                name=payload.name,
+                sector=payload.sector,
+                hype_tag=payload.hype_tag,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        orch.a_hype_screener.invalidate_cache()
+        return {
+            "saved": item.model_dump(mode="json"),
+            "items": [it.model_dump(mode="json") for it in orch.a_hype_watchlist_store.list_items()],
+        }
+
+    @app.delete("/api/a-hype/watchlist/{symbol}")
+    def delete_a_hype_watchlist(symbol: str) -> dict:
+        removed = orch.a_hype_watchlist_store.remove_symbol(symbol)
+        if not removed:
+            raise HTTPException(status_code=404, detail=f"未找到自选代码: {symbol}")
+        orch.a_hype_screener.invalidate_cache()
+        return {
+            "deleted": symbol,
+            "items": [it.model_dump(mode="json") for it in orch.a_hype_watchlist_store.list_items()],
+        }
+
     @app.get("/")
     def index_page():
         return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/a-hype")
+    def a_hype_page():
+        return FileResponse(WEB_DIR / "a_hype.html")
 
     @app.get("/hk1347")
     def hk1347_page():
@@ -562,6 +746,10 @@ def create_app(orchestrator: QuantWorkflowOrchestrator | None = None) -> FastAPI
     @app.get("/us-short/universe")
     def us_short_universe_page():
         return FileResponse(WEB_DIR / "us_short_universe.html")
+
+    @app.get("/storage")
+    def storage_cleanup_page():
+        return FileResponse(WEB_DIR / "storage.html")
 
     if WEB_DIR.exists():
         app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")

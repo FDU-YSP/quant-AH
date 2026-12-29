@@ -138,6 +138,7 @@ do_start() {
   local auto_open=true
   local hk1347_only=false
   local us_short_only=false
+  local a_hype_only=false
   local extra_args=()
 
   while [[ $# -gt 0 ]]; do
@@ -154,6 +155,11 @@ do_start() {
       --us-short-only)
         web_only=true
         us_short_only=true
+        shift
+        ;;
+      --a-hype-only)
+        web_only=true
+        a_hype_only=true
         shift
         ;;
       --no-open)
@@ -225,6 +231,7 @@ do_start() {
     echo "  • 日历复盘守护进程 : 未启动 (轻量 Web 模式)"
   fi
   echo "  • 主多市场控制台   : http://${HOST}:${PORT}/"
+  echo "  • A股放量涨停买点  : http://${HOST}:${PORT}/a-hype   (炒作因子+放量+涨停定制买点)"
   echo "  • 华虹宏力专属页   : http://${HOST}:${PORT}/hk1347  (含0延迟报价+买卖点位弹窗提醒)"
   echo "  • 美股高位做空页   : http://${HOST}:${PORT}/us-short  (90只高弹性美股+三风格一键切换)"
   echo "  • 运行日志查看     : ./quant.sh logs  (目录: ${LOG_DIR})"
@@ -236,8 +243,11 @@ do_start() {
       open "http://${HOST}:${PORT}/hk1347" >/dev/null 2>&1 || true
     elif [[ "${us_short_only}" == "true" ]]; then
       open "http://${HOST}:${PORT}/us-short" >/dev/null 2>&1 || true
+    elif [[ "${a_hype_only}" == "true" ]]; then
+      open "http://${HOST}:${PORT}/a-hype" >/dev/null 2>&1 || true
     else
       open "http://${HOST}:${PORT}/" >/dev/null 2>&1 || true
+      open "http://${HOST}:${PORT}/a-hype" >/dev/null 2>&1 || true
       open "http://${HOST}:${PORT}/hk1347" >/dev/null 2>&1 || true
       open "http://${HOST}:${PORT}/us-short" >/dev/null 2>&1 || true
     fi
@@ -263,6 +273,7 @@ do_status() {
     if [[ -n "${health}" ]]; then
       echo "     ├─ 健康检查 /api/status : ${health}"
       echo "     ├─ 主控制台入口         : http://${HOST}:${PORT}/"
+      echo "     ├─ A股放量涨停买点页    : http://${HOST}:${PORT}/a-hype"
       echo "     ├─ 华虹宏力专属页       : http://${HOST}:${PORT}/hk1347"
       echo "     └─ 美股高位做空页       : http://${HOST}:${PORT}/us-short"
     fi
